@@ -1,0 +1,46 @@
+"""CLI entry point for the 8-DOF AI QuadPod Companion Robot."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+
+from src.config import load_config
+from src.robot import QuadpodCompanion
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Buddy: 8-DOF QuadPod Robot with Face Recognition & Gemini Voice."
+    )
+    parser.add_argument("--config", default="config.yaml", help="Path to config.yaml")
+    parser.add_argument("--mock", action="store_true", help="Force MockServoController")
+    parser.add_argument("--text", action="store_true", help="Use keyboard chat instead of mic")
+    parser.add_argument("--headless", action="store_true", help="Disable OpenCV GUI window")
+    parser.add_argument("--no-vision", action="store_true", help="Disable camera/face loop")
+    parser.add_argument("--no-voice", action="store_true", help="Disable voice/chat loop")
+    parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    cfg = load_config(args.config)
+    if args.mock:
+        cfg.robot.hardware_backend = "mock"
+    if args.no_vision:
+        cfg.vision.enabled = False
+    if args.no_voice:
+        cfg.voice.enabled = False
+
+    bot = QuadpodCompanion(cfg, text_mode=args.text)
+    bot.run(headless=args.headless)
+
+
+if __name__ == "__main__":
+    main()

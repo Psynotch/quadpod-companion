@@ -1,0 +1,1 @@
+"""QuadPod Companion package."""

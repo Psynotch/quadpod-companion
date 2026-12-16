@@ -1,0 +1,58 @@
+robot:
+  name: "Buddy"
+  personality: >
+    You are Buddy, a cheerful, curious, and friendly 8-DOF desktop spider robot
+    companion built on Raspberry Pi. Keep spoken replies concise (1-3 short
+    sentences), warm, and natural for text-to-speech.
+  hardware_backend: "auto"     # auto | pca9685 | mock
+  pca9685_address: 0x40
+  pca9685_channels: 16
+  servo_min_pulse_us: 500
+  servo_max_pulse_us: 2500
+
+  # 8-DOF Servo Channel Mapping on PCA9685 (0-15)
+  # FL = Front-Left, FR = Front-Right, RL = Rear-Left, RR = Rear-Right
+  joints:
+    fl_hip:  { channel: 0, neutral_deg: 90.0, min_deg: 45.0, max_deg: 135.0, trim_deg: 0.0, invert: false }
+    fl_knee: { channel: 1, neutral_deg: 90.0, min_deg: 35.0, max_deg: 145.0, trim_deg: 0.0, invert: false }
+    fr_hip:  { channel: 2, neutral_deg: 90.0, min_deg: 45.0, max_deg: 135.0, trim_deg: 0.0, invert: true }
+    fr_knee: { channel: 3, neutral_deg: 90.0, min_deg: 35.0, max_deg: 145.0, trim_deg: 0.0, invert: true }
+    rl_hip:  { channel: 4, neutral_deg: 90.0, min_deg: 45.0, max_deg: 135.0, trim_deg: 0.0, invert: true }
+    rl_knee: { channel: 5, neutral_deg: 90.0, min_deg: 35.0, max_deg: 145.0, trim_deg: 0.0, invert: false }
+    rr_hip:  { channel: 6, neutral_deg: 90.0, min_deg: 45.0, max_deg: 135.0, trim_deg: 0.0, invert: false }
+    rr_knee: { channel: 7, neutral_deg: 90.0, min_deg: 35.0, max_deg: 145.0, trim_deg: 0.0, invert: true }
+
+gait:
+  stand_knee_deg: 112.0        # Knee down angle to lift chassis cleanly on SG90s
+  sit_knee_deg: 75.0           # Belly resting / relaxed seated angle
+  lift_offset_deg: -35.0       # Knee delta to lift one foot off ground
+  stride_deg: 22.0             # Hip sweep amplitude per step
+  step_duration_sec: 0.14      # Smooth transition duration per sub-phase
+  interpolation_steps: 7
+
+vision:
+  enabled: true
+  camera_source: 0
+  width: 640
+  height: 480
+  flip_horizontal: false
+  flip_vertical: false
+  known_faces_dir: "data/faces"
+  match_tolerance: 0.50        # Lower = stricter face_recognition distance
+  greet_cooldown_sec: 60.0     # Seconds before greeting the same person again
+  track_face_idle: true        # Gently rotate body/hips toward detected face when idle
+  face_deadband_px: 45
+  yaw_track_gain: 0.035
+
+voice:
+  enabled: true
+  wake_words:
+    - "buddy"
+    - "hey buddy"
+    - "robot"
+  require_wake_word: true
+  stt_backend: "auto"          # auto | google | text
+  tts_backend: "auto"          # auto | pyttsx3 | gtts | console
+  gemini_model: "gemini-2.5-flash"
+  listen_timeout_sec: 4.0
+  phrase_time_limit_sec: 8.0
