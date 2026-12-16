@@ -66,6 +66,9 @@ class VisionConfig:
     flip_horizontal: bool = False
     flip_vertical: bool = False
     known_faces_dir: str = "data/faces"
+    models_dir: str = "data/models"
+    auto_download_models: bool = True
+    sface_cosine_threshold: float = 0.38
     match_tolerance: float = 0.50
     greet_cooldown_sec: float = 60.0
     track_face_idle: bool = True

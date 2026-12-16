@@ -38,7 +38,10 @@ vision:
   flip_horizontal: false
   flip_vertical: false
   known_faces_dir: "data/faces"
-  match_tolerance: 0.50        # Lower = stricter face_recognition distance
+  models_dir: "data/models"
+  auto_download_models: true
+  sface_cosine_threshold: 0.38 # Cosine similarity threshold for OpenCV SFace (>=)
+  match_tolerance: 0.50        # Lower = stricter dlib face_recognition distance
   greet_cooldown_sec: 60.0     # Seconds before greeting the same person again
   track_face_idle: true        # Gently rotate body/hips toward detected face when idle
   face_deadband_px: 45

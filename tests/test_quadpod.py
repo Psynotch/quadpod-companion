@@ -8,7 +8,7 @@ from src.config import AppConfig, load_config
 from src.gait import QuadpodGait
 from src.robot import QuadpodCompanion
 from src.servos import MockServoController
-from src.vision import FaceObservation, GreetingTracker, pick_primary_face
+from src.vision import FaceObservation, FaceRecognizer, GreetingTracker, pick_primary_face
 from src.voice import extract_wake_command, parse_llm_response
 
 
@@ -92,6 +92,13 @@ class TestVisionAndCoordinator(unittest.TestCase):
         cfg = load_config("config.yaml")
         self.assertEqual(len(cfg.robot.joints), 8)
         self.assertEqual(cfg.robot.name, "Buddy")
+
+    def test_face_recognizer_offline_never_crashes(self) -> None:
+        cfg = AppConfig()
+        cfg.vision.auto_download_models = False
+        cfg.vision.models_dir = "nonexistent_models_dir"
+        rec = FaceRecognizer(cfg.vision)
+        self.assertIn(rec._backend, ("yunet", "dlib", "haar", "none"))
 
 
 if __name__ == "__main__":

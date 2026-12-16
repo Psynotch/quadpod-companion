@@ -65,7 +65,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
-*(Optional for named face recognition on Pi: `sudo apt install -y cmake libopenblas-dev && pip install face_recognition` — without it, OpenCV Haar face detection works out of the box.)*
+*(Named face recognition uses OpenCV **YuNet + SFace** out of the box—no `dlib`/`cmake` compilation required! Optional `face_recognition` and OpenCV Haar cascades are also supported as fallbacks.)*
 
 ### 4. Set your Gemini API key
 ```bash

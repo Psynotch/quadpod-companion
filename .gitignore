@@ -12,9 +12,11 @@ env/
 # Models & User Data
 *.pt
 *.onnx
+*.tmp
 *.mp3
 *.wav
 vosk-model*/
+data/models/*
 data/faces/*
 !data/faces/.gitkeep
 
