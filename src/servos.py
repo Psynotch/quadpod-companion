@@ -1,8 +1,10 @@
-"""Servo hardware abstraction for 8-DOF QuadPod (PCA9685 I2C & Mock backend)."""
+"""Servo hardware abstraction for 8-DOF QuadPod (ESP32 Serial/UDP, PCA9685, and Mock)."""
 
 from __future__ import annotations
 
 import logging
+import socket
+import threading
 import time
 from abc import ABC, abstractmethod
 from typing import Mapping
@@ -16,6 +18,12 @@ def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def format_all_servos_frame(channel_angles: Mapping[int, float], num_channels: int = 8) -> str:
+    """Format an 8-servo command line matching the ESP32 firmware `A:...\\n` protocol."""
+    vals = [f"{int(round(clamp(channel_angles.get(ch, 90.0), 0.0, 180.0)))}" for ch in range(num_channels)]
+    return f"A:{','.join(vals)}\n"
+
+
 class ServoController(ABC):
     """Base servo controller supporting logical angles, trim/inversion, and smoothing."""
 
@@ -23,6 +31,10 @@ class ServoController(ABC):
         self.cfg = cfg
         self._logical_angles: dict[str, float] = {
             name: j.neutral_deg for name, j in cfg.joints.items()
+        }
+        self._physical_channels: dict[int, float] = {
+            j.channel: self.to_physical_angle(j, j.neutral_deg)
+            for j in cfg.joints.values()
         }
 
     @property
@@ -45,7 +57,9 @@ class ServoController(ABC):
             clamped = clamp(target, joint.min_deg, joint.max_deg)
             self._logical_angles[name] = clamped
             physical = self.to_physical_angle(joint, clamped)
+            self._physical_channels[joint.channel] = physical
             self._write_channel(joint.channel, physical)
+        self._flush_frame()
 
     def move_smooth(
         self,
@@ -73,6 +87,9 @@ class ServoController(ABC):
             self.set_joints(frame)
             time.sleep(dt)
 
+    def _flush_frame(self) -> None:
+        """Optional hook for frame-batched controllers (ESP32 Serial/UDP)."""
+
     @abstractmethod
     def _write_channel(self, channel: int, physical_deg: float) -> None:
         """Write physical angle (0..180) to hardware or mock driver."""
@@ -95,6 +112,92 @@ class MockServoController(ServoController):
 
     def release_all(self) -> None:
         logger.debug("MockServoController: released all servo channels.")
+
+
+class ESP32SerialServoController(ServoController):
+    """Drives 8 servos on an ESP32 over USB Serial (`A:a0,...,a7\\n`)."""
+
+    def __init__(self, cfg: RobotConfig) -> None:
+        super().__init__(cfg)
+        import serial  # type: ignore import-not-found
+        import serial.tools.list_ports  # type: ignore import-not-found
+
+        self._lock = threading.Lock()
+        self._serial = self._connect_esp32(serial, cfg.esp32_port, cfg.esp32_baud)
+        logger.info("Connected to QuadPod ESP32 over Serial (%s).", self._serial.port)
+        self.set_joints(self._logical_angles)
+
+    def _connect_esp32(self, serial_mod, port_cfg: str, baud: int):
+        if port_cfg and port_cfg.lower() != "auto":
+            ser = serial_mod.Serial(port_cfg, baudrate=baud, timeout=0.5)
+            time.sleep(1.8)  # Wait for ESP32 auto-reset on port open
+            ser.reset_input_buffer()
+            return ser
+
+        candidates = list(serial_mod.tools.list_ports.comports())
+        for info in candidates:
+            desc = f"{info.description} {info.manufacturer or ''}".lower()
+            if not any(tag in desc for tag in ("cp210", "ch340", "ch910", "ftdi", "usb", "esp", "uart")):
+                continue
+            try:
+                ser = serial_mod.Serial(info.device, baudrate=baud, timeout=0.4)
+                time.sleep(1.8)
+                ser.reset_input_buffer()
+                ser.write(b"PING\n")
+                reply = ser.readline().decode("utf-8", errors="ignore").strip()
+                if reply == "PONG":
+                    return ser
+                ser.close()
+            except Exception:
+                continue
+
+        raise RuntimeError("No QuadPod ESP32 responded to PING on any USB Serial port.")
+
+    def _write_channel(self, channel: int, physical_deg: float) -> None:
+        # Frame sent atomically in _flush_frame
+        pass
+
+    def _flush_frame(self) -> None:
+        frame = format_all_servos_frame(self._physical_channels)
+        with self._lock:
+            self._serial.write(frame.encode("ascii"))
+
+    def release_all(self) -> None:
+        with self._lock:
+            try:
+                self._serial.write(b"R\n")
+                self._serial.flush()
+            finally:
+                self._serial.close()
+        logger.info("ESP32SerialServoController: released servos and closed port.")
+
+
+class ESP32UDPServoController(ServoController):
+    """Drives 8 servos on an ESP32 wirelessly over Wi-Fi UDP."""
+
+    def __init__(self, cfg: RobotConfig) -> None:
+        super().__init__(cfg)
+        self._lock = threading.Lock()
+        self._addr = (cfg.esp32_udp_host, cfg.esp32_udp_port)
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        logger.info("ESP32UDPServoController targeting %s:%d.", *self._addr)
+        self.set_joints(self._logical_angles)
+
+    def _write_channel(self, channel: int, physical_deg: float) -> None:
+        pass
+
+    def _flush_frame(self) -> None:
+        frame = format_all_servos_frame(self._physical_channels)
+        with self._lock:
+            self._sock.sendto(frame.encode("ascii"), self._addr)
+
+    def release_all(self) -> None:
+        with self._lock:
+            try:
+                self._sock.sendto(b"R\n", self._addr)
+            finally:
+                self._sock.close()
+        logger.info("ESP32UDPServoController: sent release packet.")
 
 
 class PCA9685ServoController(ServoController):
@@ -130,18 +233,23 @@ def create_servo_controller(cfg: RobotConfig) -> ServoController:
     if backend == "mock":
         logger.info("Using MockServoController.")
         return MockServoController(cfg)
-
+    if backend == "esp32_serial":
+        return ESP32SerialServoController(cfg)
+    if backend == "esp32_udp":
+        return ESP32UDPServoController(cfg)
     if backend == "pca9685":
         return PCA9685ServoController(cfg)
 
     if backend == "auto":
-        try:
-            return PCA9685ServoController(cfg)
-        except Exception as exc:
-            logger.warning(
-                "PCA9685 hardware unavailable (%s). Falling back to MockServoController.",
-                exc,
-            )
-            return MockServoController(cfg)
+        for candidate_name, factory in (
+            ("ESP32 Serial", ESP32SerialServoController),
+            ("PCA9685", PCA9685ServoController),
+        ):
+            try:
+                return factory(cfg)
+            except Exception as exc:
+                logger.debug("%s unavailable (%s).", candidate_name, exc)
+        logger.warning("No ESP32/PCA9685 hardware detected. Falling back to MockServoController.")
+        return MockServoController(cfg)
 
     raise ValueError(f"Unknown hardware_backend: {cfg.hardware_backend!r}")

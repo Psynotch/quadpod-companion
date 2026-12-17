@@ -40,6 +40,10 @@ class RobotConfig:
         "Keep replies warm and concise (1-3 short sentences)."
     )
     hardware_backend: str = "auto"
+    esp32_port: str = "auto"
+    esp32_baud: int = 115200
+    esp32_udp_host: str = "192.168.1.50"
+    esp32_udp_port: int = 4210
     pca9685_address: int = 0x40
     pca9685_channels: int = 16
     servo_min_pulse_us: int = 500

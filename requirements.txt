@@ -13,7 +13,8 @@ gTTS>=2.5.3
 # On Raspberry Pi: sudo apt install -y cmake libopenblas-dev
 # pip install face_recognition
 
-# Hardware (Raspberry Pi PCA9685 I2C PWM)
+# Hardware (ESP32 USB Serial & Raspberry Pi PCA9685 I2C PWM)
+pyserial>=3.5
 adafruit-circuitpython-servokit>=1.3.18; sys_platform == "linux"
 adafruit-blinka>=8.40.0; sys_platform == "linux"
 PyAudio>=0.2.14; sys_platform == "linux"

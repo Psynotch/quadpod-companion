@@ -1,45 +1,48 @@
 # QuadPod Companion ("Buddy") — 8-DOF AI Spider Robot
 
-A friendly **8-DOF quadruped robot** powered by **Raspberry Pi**, **8× SG90 servos + PCA9685 PWM driver**, **face recognition** (fisheye RPi camera), and a **Gemini-powered conversational voice assistant**.
+A friendly **8-DOF quadruped robot** with **face recognition** and a **Gemini-powered conversational voice assistant**, supporting **ESP32 + MG996R** (recommended high-torque wireless/USB setup) as well as **Raspberry Pi + SG90**.
 
-Buddy recognizes people you enroll by name, waves hello and wiggles happily when it sees you, gently turns to look at faces when idle, and holds real conversations while walking, turning, sitting, or waving on command!
-
----
-
-## Why 8-DOF + PCA9685 for SG90 Servos?
-
-SG90 micro servos have modest torque (`~1.8 kg·cm`). To make an SG90 quadruped walk reliably:
-1. **8-DOF Static Crawl Gait:** Only **1 leg lifts at a time** (`FL → RR → FR → RL`) so 3 legs always support the body.
-2. **Short `44 mm` Tibias:** Minimizes lever arm load on the knee SG90s.
-3. **PCA9685 16-Channel I2C PWM Board:** Eliminates Raspberry Pi GPIO jitter and drives all 8 servos over just 2 pins (`SDA`, `SCL`).
-4. **External 5V 4A–5A Power:** Never power 8 servos from the Raspberry Pi 5V pin! Power the PCA9685 `V+` terminal from a dedicated 5V 5A BEC / wall supply (with shared **GND** to the Pi).
+Buddy recognizes enrolled faces by name, waves hello and wiggles when it sees you, gently turns toward faces when idle, and holds natural voice conversations while walking, turning, sitting, or waving on command!
 
 ---
 
-## Hardware Bill of Materials (BOM)
+## Architecture for ESP32 + MG996R (Recommended)
+
+Because an **ESP32** cannot run full face recognition + speech recognition + Gemini AI locally, Buddy splits the workload cleanly:
+1. **ESP32 Body Controller ([firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino)):**
+   Drives all **8× MG996R servos** directly via hardware **LEDC PWM** (no PCA9685 needed!) and receives smooth 50 Hz frames over **USB Serial** or **wireless Wi-Fi UDP**.
+2. **PC / Laptop AI Brain (`main.py`):**
+   Runs **OpenCV YuNet + SFace** face recognition (using your PC webcam, USB camera, or an **ESP32-CAM** Wi-Fi stream), microphone STT + TTS, Gemini AI conversation, and the **8-DOF static crawl gait engine**.
+
+---
+
+## Hardware Bill of Materials (ESP32 + MG996R)
 
 | Component | Qty | Notes |
 | --- | --- | --- |
-| **Raspberry Pi** (Pi 4 / Pi 5 / Pi Zero 2 W) | 1 | Pi 4 recommended for smooth vision + voice |
-| **SG90 Micro Servos** | 8 | 4× Hip Yaw + 4× Knee Pitch *(MG90S is a drop-in metal-gear upgrade)* |
-| **PCA9685 16-Ch I2C PWM Driver** | 1 | Connects to Pi `GPIO 2 (SDA)` & `GPIO 3 (SCL)` |
-| **Fisheye Raspberry Pi Camera** | 1 | Connects to Pi CSI port |
-| **USB Microphone + Speaker** | 1 | Any plug-and-play USB mic & mini speaker |
-| **5V 5A UBEC / Power Supply** | 1 | Dedicated power for servos (`V+`) + shared GND |
+| **ESP32 DevKit** (30-pin / 38-pin) | 1 | Drives all 8 MG996Rs directly via LEDC PWM |
+| **MG996R Servos** | 8 | 4× Hip + 4× Knee + 20 mm round/cross horns |
+| **2S 7.4V LiPo + 5V/6V 10A UBEC** | 1 | **Critical:** 8× MG996Rs draw `3–8A` spikes! Do NOT power from ESP32 USB/VIN |
+| **Camera** | 1 | PC/USB webcam OR **ESP32-CAM** streaming MJPEG over Wi-Fi |
+| **Microphone + Speaker** | 1 | Laptop mic/speakers or USB headset |
+
+> [!CAUTION]
+> **MG996R Power Warning:** Never power 8× MG996R servos through an ESP32 `5V`/`VIN` pin or USB port. Connect the external `5V–6V` (`10A` UBEC or dual `5A` buck converters) directly to the servo power rail and tie its **GND** to an ESP32 **GND** pin.
 
 ---
 
-## Wiring Summary
+## ESP32 Wiring Table (Strapping-Safe GPIOs)
 
-| PCA9685 Channel | Joint | Notes |
-| --- | --- | --- |
-| `0` / `1` | Front-Left Hip / Knee | `fl_hip` / `fl_knee` |
-| `2` / `3` | Front-Right Hip / Knee | `fr_hip` / `fr_knee` |
-| `4` / `5` | Rear-Left Hip / Knee | `rl_hip` / `rl_knee` |
-| `6` / `7` | Rear-Right Hip / Knee | `rr_hip` / `rr_knee` |
-
-- **PCA9685 → Raspberry Pi:** `VCC → 3.3V`, `GND → GND`, `SDA → GPIO 2 (Pin 3)`, `SCL → GPIO 3 (Pin 5)`
-- **Servo Power:** External `5V 4–5A` supply → PCA9685 `V+` screw terminal + shared `GND`
+| Channel | Joint | ESP32 GPIO | Notes |
+| --- | --- | --- | --- |
+| `0` | `fl_hip` | `GPIO 13` | Front-Left Hip |
+| `1` | `fl_knee` | `GPIO 14` | Front-Left Knee |
+| `2` | `fr_hip` | `GPIO 27` | Front-Right Hip |
+| `3` | `fr_knee` | `GPIO 26` | Front-Right Knee |
+| `4` | `rl_hip` | `GPIO 25` | Rear-Left Hip |
+| `5` | `rl_knee` | `GPIO 33` | Rear-Left Knee |
+| `6` | `rr_hip` | `GPIO 32` | Rear-Right Hip |
+| `7` | `rr_knee` | `GPIO 18` | Rear-Right Knee |
 
 ---
 
@@ -51,40 +54,37 @@ git clone https://github.com/Psynotch/quadpod-companion.git
 cd quadpod-companion
 ```
 
-### 2. Enable I2C & install OS audio/vision deps on Raspberry Pi
-```bash
-sudo raspi-config   # Interface Options -> I2C -> Enable
-sudo apt update
-sudo apt install -y python3-pip python3-opencv portaudio19-dev espeak mpg123 i2c-tools
-i2cdetect -y 1      # Should show 0x40 for PCA9685
-```
+### 2. Flash the ESP32 Servo Firmware
+1. Open [firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino) in **Arduino IDE**.
+2. Install **`ESP32Servo`** (by Kevin Harrington) from **Tools → Manage Libraries**.
+3. *(Optional Wireless Mode)* Set `#define ENABLE_WIFI 1` and fill in your `WIFI_SSID` / `WIFI_PASS`; check Serial Monitor at `115200` baud for its IP address.
+4. Select your ESP32 board & COM port and click **Upload**.
 
-### 3. Install Python dependencies
+### 3. Install Python Dependencies on Your PC
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
 pip install -r requirements.txt
 ```
-*(Named face recognition uses OpenCV **YuNet + SFace** out of the box—no `dlib`/`cmake` compilation required! Optional `face_recognition` and OpenCV Haar cascades are also supported as fallbacks.)*
+*(Named face recognition uses OpenCV **YuNet + SFace** out of the box—no `dlib` or `cmake` compilation needed!)*
 
-### 4. Set your Gemini API key
-```bash
-export GEMINI_API_KEY="your-api-key-here"
+### 4. Set Your Gemini API Key
+```powershell
+$env:GEMINI_API_KEY="your-api-key-here"
 ```
-*(Without `GEMINI_API_KEY`, Buddy automatically runs an offline rule-based voice/action brain so you can still test movements and commands.)*
+*(Without `GEMINI_API_KEY`, Buddy falls back to an offline rule-based chat & movement brain.)*
 
 ---
 
 ## Assembly & Usage Workflow
 
 ### Step 1: Print the 3D Parts
-See [cad/README.md](cad/README.md) and [cad/quadpod_8dof.scad](cad/quadpod_8dof.scad).
+Use **[cad/quadpod_8dof_mg996r.scad](cad/quadpod_8dof_mg996r.scad)** for MG996R + ESP32 (or `cad/quadpod_8dof.scad` for SG90 + Raspberry Pi). See [cad/README.md](cad/README.md).
 
 ### Step 2: Center All 8 Servos Before Attaching Horns
 ```bash
-python scripts/calibrate_servos.py
+python scripts/calibrate_servos.py --port COM3
+# Or wirelessly: python scripts/calibrate_servos.py --udp 192.168.1.50
 ```
-This commands all 8 channels to `90°` so you can snap the legs on squarely before running any gait.
+This commands all 8 MG996Rs to `90°` so you can attach the 20 mm horns squarely.
 
 ### Step 3: Enroll Your Face
 ```bash
@@ -93,13 +93,17 @@ python scripts/enroll_face.py --name Owais --count 5
 
 ### Step 4: Run Buddy!
 ```bash
-# Full Raspberry Pi mode (Camera + Mic + Speaker + PCA9685)
+# Auto-detect ESP32 over USB Serial + Mic + Webcam
 python main.py
 
-# Headless over SSH
-python main.py --headless
+# Explicit COM port or Wireless Wi-Fi UDP
+python main.py --port COM3
+python main.py --udp 192.168.1.50
 
-# Test on PC without hardware (Mock servos + keyboard chat + webcam)
+# With an ESP32-CAM Wi-Fi video stream
+python main.py --udp 192.168.1.50 --camera http://192.168.1.51:81/stream
+
+# Simulation / keyboard chat without hardware
 python main.py --mock --text
 ```
 
@@ -107,7 +111,7 @@ python main.py --mock --text
 - *"Hey Buddy, say hello!"* → Waves front-right leg and greets you
 - *"Hey Buddy, walk forward"* / *"step back"* / *"turn left"* / *"turn right"*
 - *"Hey Buddy, sit down"* / *"stand up"* / *"do a happy wiggle!"*
-- Ask any normal question (*"Hey Buddy, tell me a fun space fact!"*) and Buddy chats naturally using Gemini.
+- Ask any question (*"Hey Buddy, tell me a space fact!"*) and Buddy chats naturally using Gemini.
 
 ---
 

@@ -7,7 +7,7 @@ import unittest
 from src.config import AppConfig, load_config
 from src.gait import QuadpodGait
 from src.robot import QuadpodCompanion
-from src.servos import MockServoController
+from src.servos import MockServoController, format_all_servos_frame
 from src.vision import FaceObservation, FaceRecognizer, GreetingTracker, pick_primary_face
 from src.voice import extract_wake_command, parse_llm_response
 
@@ -35,6 +35,9 @@ class TestServosAndGait(unittest.TestCase):
         self.assertAlmostEqual(servos.channel_angles[2], 73.0)
         # fl_hip clamps logical max at 135.0
         self.assertAlmostEqual(servos.angles["fl_hip"], 135.0)
+
+        frame = format_all_servos_frame({0: 90.0, 2: 73.0, 7: 200.0})
+        self.assertEqual(frame, "A:90,90,73,90,90,90,90,180\n")
 
     def test_4_beat_crawl_sequence_has_12_keyframes(self) -> None:
         cfg = AppConfig()

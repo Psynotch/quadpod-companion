@@ -4,13 +4,18 @@ robot:
     You are Buddy, a cheerful, curious, and friendly 8-DOF desktop spider robot
     companion built on Raspberry Pi. Keep spoken replies concise (1-3 short
     sentences), warm, and natural for text-to-speech.
-  hardware_backend: "auto"     # auto | pca9685 | mock
+  hardware_backend: "auto"     # auto | esp32_serial | esp32_udp | pca9685 | mock
+  esp32_port: "auto"           # "auto" or e.g. "COM3" / "/dev/ttyUSB0"
+  esp32_baud: 115200
+  esp32_udp_host: "192.168.1.50"
+  esp32_udp_port: 4210
   pca9685_address: 0x40
   pca9685_channels: 16
   servo_min_pulse_us: 500
   servo_max_pulse_us: 2500
 
-  # 8-DOF Servo Channel Mapping on PCA9685 (0-15)
+  # 8-DOF Servo Channel Mapping (ESP32 GPIOs or PCA9685 channels 0-7)
+  # ESP32 GPIO map: 0->13, 1->14, 2->27, 3->26, 4->25, 5->33, 6->32, 7->18
   # FL = Front-Left, FR = Front-Right, RL = Rear-Left, RR = Rear-Right
   joints:
     fl_hip:  { channel: 0, neutral_deg: 90.0, min_deg: 45.0, max_deg: 135.0, trim_deg: 0.0, invert: false }
