@@ -1,52 +1,50 @@
-# QuadPod Companion ("Buddy") — 8-DOF AI Spider Robot
+# QuadPod Companion ("Buddy") — 12-DOF / 8-DOF AI Spider Robot
 
-A friendly **8-DOF quadruped robot** with **face recognition** and a **Gemini-powered conversational voice assistant**, supporting **ESP32 + MG996R** (recommended high-torque wireless/USB setup) as well as **Raspberry Pi + SG90**.
+A friendly **12-DOF / 8-DOF quadruped robot** with **face recognition** and a **Gemini-powered conversational voice assistant**, ready out of the box for **Regis Hsu's 12-DOF Instructables Spider Robot** (`SG90 / MG90S` × 12) driven by an **ESP32**!
 
-Buddy recognizes enrolled faces by name, waves hello and wiggles when it sees you, gently turns toward faces when idle, and holds natural voice conversations while walking, turning, sitting, or waving on command!
+Buddy recognizes enrolled faces by name, waves hello and wiggles when it sees you, gently turns toward faces when idle, and holds natural voice conversations while walking, turning, sitting, or waving on command.
 
 ---
 
-## Architecture for ESP32 + MG996R (Recommended)
+## Architecture (ESP32 Body + PC AI Brain)
 
 Because an **ESP32** cannot run full face recognition + speech recognition + Gemini AI locally, Buddy splits the workload cleanly:
 1. **ESP32 Body Controller ([firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino)):**
-   Drives all **8× MG996R servos** directly via hardware **LEDC PWM** (no PCA9685 needed!) and receives smooth 50 Hz frames over **USB Serial** or **wireless Wi-Fi UDP**.
+   Drives all **12× SG90 / MG90S servos** directly via ESP32 hardware **LEDC PWM** (no PCA9685 needed!) and receives smooth 50 Hz frames over **USB Serial** or **wireless Wi-Fi UDP**.
 2. **PC / Laptop AI Brain (`main.py`):**
-   Runs **OpenCV YuNet + SFace** face recognition (using your PC webcam, USB camera, or an **ESP32-CAM** Wi-Fi stream), microphone STT + TTS, Gemini AI conversation, and the **8-DOF static crawl gait engine**.
+   Runs **OpenCV YuNet + SFace** face recognition (using your PC webcam, USB camera, or an **ESP32-CAM** Wi-Fi stream), microphone STT + TTS, Gemini AI conversation, and **Regis Hsu's 12-DOF Inverse Kinematics** (`src/kinematics_12dof.py`: `length_a=55`, `length_b=77.5`, `length_c=27.5`).
 
 ---
 
-## Hardware Bill of Materials (ESP32 + MG996R)
+## Hardware Bill of Materials (Regis Hsu 12-DOF + ESP32)
 
 | Component | Qty | Notes |
 | --- | --- | --- |
-| **ESP32 DevKit** (30-pin / 38-pin) | 1 | Drives all 8 MG996Rs directly via LEDC PWM |
-| **MG996R Servos** | 8 | 4× Hip + 4× Knee + 20 mm round/cross horns |
-| **2S 7.4V LiPo + 5V/6V 10A UBEC** | 1 | **Critical:** 8× MG996Rs draw `3–8A` spikes! Do NOT power from ESP32 USB/VIN |
+| **ESP32 DevKit** (30-pin / 38-pin) | 1 | Drives all 12 SG90s directly via LEDC PWM |
+| **SG90 / MG90S Micro Servos** | 12 | 3 per leg (Femur, Tibia, Coxa) for Regis Hsu's 100%-scale prints *(MG996R will NOT fit stock prints)* |
+| **5V 4A–5A UBEC / Power Supply** | 1 | **Critical:** Never power 12 SG90s from ESP32 USB/VIN! Power servos externally + share GND |
 | **Camera** | 1 | PC/USB webcam OR **ESP32-CAM** streaming MJPEG over Wi-Fi |
 | **Microphone + Speaker** | 1 | Laptop mic/speakers or USB headset |
 
 > [!CAUTION]
-> **MG996R Power Warning:** Never power 8× MG996R servos through an ESP32 `5V`/`VIN` pin or USB port. Connect the external `5V–6V` (`10A` UBEC or dual `5A` buck converters) directly to the servo power rail and tie its **GND** to an ESP32 **GND** pin.
+> **Power Warning:** Never power 12 servos through an ESP32 `5V`/`VIN` pin or USB port. Connect a `5V 4A–5A` UBEC (or 2S LiPo + 5V 5A buck converter) directly to the servo `+` power rail and connect its **GND** to an ESP32 **GND** pin.
 
 ---
 
-## ESP32 Wiring Table (Strapping-Safe GPIOs)
+## ESP32 12-DOF Wiring Table (Strapping-Safe GPIOs)
 
-| Channel | Joint | ESP32 GPIO | Notes |
+| Channel | Joint | Leg | ESP32 GPIO |
 | --- | --- | --- | --- |
-| `0` | `fl_hip` | `GPIO 13` | Front-Left Hip |
-| `1` | `fl_knee` | `GPIO 14` | Front-Left Knee |
-| `2` | `fr_hip` | `GPIO 27` | Front-Right Hip |
-| `3` | `fr_knee` | `GPIO 26` | Front-Right Knee |
-| `4` | `rl_hip` | `GPIO 25` | Rear-Left Hip |
-| `5` | `rl_knee` | `GPIO 33` | Rear-Left Knee |
-| `6` | `rr_hip` | `GPIO 32` | Rear-Right Hip |
-| `7` | `rr_knee` | `GPIO 18` | Rear-Right Knee |
+| `0` / `1` / `2` | `fr_femur` / `fr_tibia` / `fr_coxa` | Front-Right | `13` / `14` / `27` |
+| `3` / `4` / `5` | `rr_femur` / `rr_tibia` / `rr_coxa` | Rear-Right | `26` / `25` / `33` |
+| `6` / `7` / `8` | `fl_femur` / `fl_tibia` / `fl_coxa` | Front-Left | `32` / `18` / `19` |
+| `9` / `10` / `11` | `rl_femur` / `rl_tibia` / `rl_coxa` | Rear-Left | `21` / `22` / `23` |
+
+*(Building an 8-DOF robot instead? Set `robot.dof: 8` in `config.yaml` and see `cad/quadpod_8dof.scad` or `cad/quadpod_8dof_mg996r.scad`.)*
 
 ---
 
-## Setup & Installation
+## Setup & Assembly Workflow
 
 ### 1. Clone the repository
 ```bash
@@ -66,32 +64,24 @@ pip install -r requirements.txt
 ```
 *(Named face recognition uses OpenCV **YuNet + SFace** out of the box—no `dlib` or `cmake` compilation needed!)*
 
-### 4. Set Your Gemini API Key
-```powershell
-$env:GEMINI_API_KEY="your-api-key-here"
-```
-*(Without `GEMINI_API_KEY`, Buddy falls back to an offline rule-based chat & movement brain.)*
-
----
-
-## Assembly & Usage Workflow
-
-### Step 1: Print the 3D Parts
-Use **[cad/quadpod_8dof_mg996r.scad](cad/quadpod_8dof_mg996r.scad)** for MG996R + ESP32 (or `cad/quadpod_8dof.scad` for SG90 + Raspberry Pi). See [cad/README.md](cad/README.md).
-
-### Step 2: Center All 8 Servos Before Attaching Horns
+### 4. Center All 12 Servos Before Attaching Horns!
 ```bash
 python scripts/calibrate_servos.py --port COM3
-# Or wirelessly: python scripts/calibrate_servos.py --udp 192.168.1.50
 ```
-This commands all 8 MG996Rs to `90°` so you can attach the 20 mm horns squarely.
+At `90°` on every servo:
+- **Coxa (`90°`)** points straight out sideways perpendicular to the leg bracket.
+- **Femur (`90°`)** is horizontal.
+- **Tibia (`90°`)** points straight down 90° from the femur (`-77.5 mm`).
 
-### Step 3: Enroll Your Face
-```bash
+Attach the horns in this exact pose, then press **Enter**. *(Any slight angle mismatch can be fine-tuned later via `trim_deg` in `config.yaml`.)*
+
+### 5. Set Your Gemini API Key & Enroll Your Face
+```powershell
+$env:GEMINI_API_KEY="your-api-key-here"
 python scripts/enroll_face.py --name Owais --count 5
 ```
 
-### Step 4: Run Buddy!
+### 6. Run Buddy!
 ```bash
 # Auto-detect ESP32 over USB Serial + Mic + Webcam
 python main.py

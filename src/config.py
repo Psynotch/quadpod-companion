@@ -1,4 +1,4 @@
-"""Typed configuration loader for QuadPod Companion."""
+"""Typed configuration loader for QuadPod Companion (8-DOF & 12-DOF)."""
 
 from __future__ import annotations
 
@@ -13,30 +13,45 @@ import yaml
 class JointConfig:
     channel: int = 0
     neutral_deg: float = 90.0
-    min_deg: float = 35.0
-    max_deg: float = 145.0
+    min_deg: float = 10.0
+    max_deg: float = 170.0
     trim_deg: float = 0.0
     invert: bool = False
 
 
-def _default_joints() -> dict[str, JointConfig]:
+def default_joints_for_dof(dof: int = 12) -> dict[str, JointConfig]:
+    """Return default servo channel mappings for 12-DOF (Regis Hsu) or 8-DOF."""
+    if dof == 8:
+        return {
+            "fl_hip": JointConfig(channel=0, min_deg=45.0, max_deg=135.0, invert=False),
+            "fl_knee": JointConfig(channel=1, min_deg=35.0, max_deg=145.0, invert=False),
+            "fr_hip": JointConfig(channel=2, min_deg=45.0, max_deg=135.0, invert=True),
+            "fr_knee": JointConfig(channel=3, min_deg=35.0, max_deg=145.0, invert=True),
+            "rl_hip": JointConfig(channel=4, min_deg=45.0, max_deg=135.0, invert=True),
+            "rl_knee": JointConfig(channel=5, min_deg=35.0, max_deg=145.0, invert=False),
+            "rr_hip": JointConfig(channel=6, min_deg=45.0, max_deg=135.0, invert=False),
+            "rr_knee": JointConfig(channel=7, min_deg=35.0, max_deg=145.0, invert=True),
+        }
+
+    # Default: Regis Hsu 12-DOF Spider Robot (FR, RR, FL, RL x femur, tibia, coxa)
+    channels = [
+        "fr_femur", "fr_tibia", "fr_coxa",
+        "rr_femur", "rr_tibia", "rr_coxa",
+        "fl_femur", "fl_tibia", "fl_coxa",
+        "rl_femur", "rl_tibia", "rl_coxa",
+    ]
     return {
-        "fl_hip": JointConfig(channel=0, min_deg=45.0, max_deg=135.0, invert=False),
-        "fl_knee": JointConfig(channel=1, min_deg=35.0, max_deg=145.0, invert=False),
-        "fr_hip": JointConfig(channel=2, min_deg=45.0, max_deg=135.0, invert=True),
-        "fr_knee": JointConfig(channel=3, min_deg=35.0, max_deg=145.0, invert=True),
-        "rl_hip": JointConfig(channel=4, min_deg=45.0, max_deg=135.0, invert=True),
-        "rl_knee": JointConfig(channel=5, min_deg=35.0, max_deg=145.0, invert=False),
-        "rr_hip": JointConfig(channel=6, min_deg=45.0, max_deg=135.0, invert=False),
-        "rr_knee": JointConfig(channel=7, min_deg=35.0, max_deg=145.0, invert=True),
+        name: JointConfig(channel=idx, min_deg=10.0, max_deg=170.0, invert=False)
+        for idx, name in enumerate(channels)
     }
 
 
 @dataclass
 class RobotConfig:
     name: str = "Buddy"
+    dof: int = 12
     personality: str = (
-        "You are Buddy, a friendly, curious 8-DOF desktop spider robot companion. "
+        "You are Buddy, a friendly, curious desktop spider robot companion. "
         "Keep replies warm and concise (1-3 short sentences)."
     )
     hardware_backend: str = "auto"
@@ -47,16 +62,30 @@ class RobotConfig:
     pca9685_address: int = 0x40
     pca9685_channels: int = 16
     servo_min_pulse_us: int = 500
-    servo_max_pulse_us: int = 2500
-    joints: dict[str, JointConfig] = field(default_factory=_default_joints)
+    servo_max_pulse_us: int = 2400
+    joints: dict[str, JointConfig] = field(default_factory=lambda: default_joints_for_dof(12))
 
 
 @dataclass
 class GaitConfig:
+    # 12-DOF Regis Hsu IK parameters (mm)
+    length_a: float = 55.0
+    length_b: float = 77.5
+    length_c: float = 27.5
+    x_default: float = 62.0
+    y_default: float = 62.0
+    z_default: float = -50.0
+    z_up: float = -26.0
+    z_sit: float = -24.0
+    y_step: float = 40.0
+
+    # 8-DOF angle parameters
     stand_knee_deg: float = 112.0
     sit_knee_deg: float = 75.0
     lift_offset_deg: float = -35.0
     stride_deg: float = 22.0
+
+    # Shared interpolation timing
     step_duration_sec: float = 0.14
     interpolation_steps: int = 7
 
@@ -124,6 +153,8 @@ def load_config(path: str | Path = "config.yaml") -> AppConfig:
             name: _merge_dataclass(JointConfig, jdata)
             for name, jdata in joints_raw.items()
         }
+    else:
+        robot_cfg.joints = default_joints_for_dof(robot_cfg.dof)
 
     return AppConfig(
         robot=robot_cfg,

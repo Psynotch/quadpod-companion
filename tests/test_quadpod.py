@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-from src.config import AppConfig, load_config
+from src.config import AppConfig, default_joints_for_dof, load_config
 from src.gait import QuadpodGait
+from src.kinematics_12dof import Spider12DOFGait, cartesian_to_polar, polar_to_servo
 from src.robot import QuadpodCompanion
 from src.servos import MockServoController, format_all_servos_frame
 from src.vision import FaceObservation, FaceRecognizer, GreetingTracker, pick_primary_face
@@ -24,9 +25,11 @@ class DummySpeech:
 
 
 class TestServosAndGait(unittest.TestCase):
-    def test_joint_inversion_trim_and_clamping(self) -> None:
+    def test_joint_inversion_trim_and_clamping_8dof(self) -> None:
         cfg = AppConfig()
+        cfg.robot.dof = 8
         cfg.robot.hardware_backend = "mock"
+        cfg.robot.joints = default_joints_for_dof(8)
         cfg.robot.joints["fr_hip"].trim_deg = 3.0
         servos = MockServoController(cfg.robot)
 
@@ -36,16 +39,39 @@ class TestServosAndGait(unittest.TestCase):
         # fl_hip clamps logical max at 135.0
         self.assertAlmostEqual(servos.angles["fl_hip"], 135.0)
 
-        frame = format_all_servos_frame({0: 90.0, 2: 73.0, 7: 200.0})
+        frame = format_all_servos_frame({0: 90.0, 2: 73.0, 7: 200.0}, num_channels=8)
         self.assertEqual(frame, "A:90,90,73,90,90,90,90,180\n")
 
     def test_4_beat_crawl_sequence_has_12_keyframes(self) -> None:
         cfg = AppConfig()
+        cfg.robot.dof = 8
         cfg.robot.hardware_backend = "mock"
+        cfg.robot.joints = default_joints_for_dof(8)
         servos = MockServoController(cfg.robot)
         gait = QuadpodGait(servos, cfg.gait)
         seq = gait.build_crawl_sequence(direction=1.0, turn=0.0)
         self.assertEqual(len(seq), 12)  # 4 legs * (lift, sweep, plant)
+
+    def test_12dof_regis_ik_neutral_and_crawl(self) -> None:
+        # At (x=82.5, y=0, z=-77.5) with default geometry, all legs map to 90 deg
+        alpha, beta, gamma = cartesian_to_polar(82.5, 0.0, -77.5)
+        self.assertAlmostEqual(alpha, 0.0, places=3)
+        self.assertAlmostEqual(beta, 90.0, places=3)
+        self.assertAlmostEqual(gamma, 0.0, places=3)
+        for leg in ("fr", "rr", "fl", "rl"):
+            f, t, c = polar_to_servo(leg, alpha, beta, gamma)
+            self.assertAlmostEqual(f, 90.0, places=3)
+            self.assertAlmostEqual(t, 90.0, places=3)
+            self.assertAlmostEqual(c, 90.0, places=3)
+
+        cfg = AppConfig()
+        cfg.robot.hardware_backend = "mock"
+        servos = MockServoController(cfg.robot)
+        gait = Spider12DOFGait(servos, cfg.gait)
+        frames = gait.build_crawl_sites(direction=1.0, turn=0.0)
+        self.assertEqual(len(frames), 12)
+        frame12 = format_all_servos_frame({i: 90.0 for i in range(12)}, num_channels=12)
+        self.assertEqual(frame12, "A:90,90,90,90,90,90,90,90,90,90,90,90\n")
 
 
 class TestVoiceAndParsing(unittest.TestCase):
@@ -93,7 +119,8 @@ class TestVisionAndCoordinator(unittest.TestCase):
 
     def test_load_config_yaml(self) -> None:
         cfg = load_config("config.yaml")
-        self.assertEqual(len(cfg.robot.joints), 8)
+        self.assertEqual(cfg.robot.dof, 12)
+        self.assertEqual(len(cfg.robot.joints), 12)
         self.assertEqual(cfg.robot.name, "Buddy")
 
     def test_face_recognizer_offline_never_crashes(self) -> None:

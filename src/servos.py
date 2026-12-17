@@ -158,7 +158,8 @@ class ESP32SerialServoController(ServoController):
         pass
 
     def _flush_frame(self) -> None:
-        frame = format_all_servos_frame(self._physical_channels)
+        num_ch = max(len(self.cfg.joints), max(self._physical_channels.keys(), default=7) + 1)
+        frame = format_all_servos_frame(self._physical_channels, num_channels=num_ch)
         with self._lock:
             self._serial.write(frame.encode("ascii"))
 
@@ -187,7 +188,8 @@ class ESP32UDPServoController(ServoController):
         pass
 
     def _flush_frame(self) -> None:
-        frame = format_all_servos_frame(self._physical_channels)
+        num_ch = max(len(self.cfg.joints), max(self._physical_channels.keys(), default=7) + 1)
+        frame = format_all_servos_frame(self._physical_channels, num_channels=num_ch)
         with self._lock:
             self._sock.sendto(frame.encode("ascii"), self._addr)
 

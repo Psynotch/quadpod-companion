@@ -12,6 +12,7 @@ import cv2
 
 from src.config import AppConfig
 from src.gait import QuadpodGait
+from src.kinematics_12dof import Spider12DOFGait, SpiderGeometry
 from src.servos import ServoController, create_servo_controller
 from src.vision import FaceObservation, FaceRecognizer, GreetingTracker, pick_primary_face
 from src.voice import SpeechIO, create_brain
@@ -32,7 +33,23 @@ class QuadpodCompanion:
     ) -> None:
         self.cfg = config
         self.servos = servos or create_servo_controller(config.robot)
-        self.gait = QuadpodGait(self.servos, config.gait)
+        if config.robot.dof == 12:
+            geom = SpiderGeometry(
+                length_a=config.gait.length_a,
+                length_b=config.gait.length_b,
+                length_c=config.gait.length_c,
+                x_default=config.gait.x_default,
+                y_default=config.gait.y_default,
+                z_default=config.gait.z_default,
+                z_up=config.gait.z_up,
+                z_sit=config.gait.z_sit,
+                y_step=config.gait.y_step,
+            )
+            self.gait: Spider12DOFGait | QuadpodGait = Spider12DOFGait(
+                self.servos, config.gait, geom=geom
+            )
+        else:
+            self.gait = QuadpodGait(self.servos, config.gait)
         self.recognizer = recognizer if recognizer is not None else (
             FaceRecognizer(config.vision) if config.vision.enabled else None
         )

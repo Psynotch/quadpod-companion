@@ -1,4 +1,4 @@
-"""Center all 8 SG90 servos to 90 degrees before attaching 3D-printed leg horns."""
+"""Center all 12 (or 8) servos to 90 degrees before attaching 3D-printed leg horns."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def main() -> None:
     servos = create_servo_controller(cfg.robot)
     neutral_pose = {name: j.neutral_deg for name, j in cfg.robot.joints.items()}
     servos.set_joints(neutral_pose)
-    print("All 8 servos commanded to neutral (90 deg). Attach leg horns now!")
+    print(f"All {len(neutral_pose)} servos commanded to neutral (90 deg). Attach leg horns now!")
     try:
         input("Press ENTER when assembly is complete to release servos...")
     finally:
