@@ -27,14 +27,23 @@
 
 // ---------------- Feature Toggles ----------------
 #define ENABLE_OLED 1
-#define ENABLE_WIFI 0              // Set to 1 for wireless Wi-Fi UDP control
+#define ENABLE_WIFI 1              // Enables Web Controller (port 80) + UDP (port 4210)
+#define ENABLE_WEB_UI 1
 #define RUN_DEMO_IF_NO_PC 0        // Set to 1 to run standalone Program1 demo on boot
 
 #if ENABLE_WIFI
 #include <WiFi.h>
 #include <WiFiUdp.h>
+#if ENABLE_WEB_UI
+#include <WebServer.h>
+#include "web_controller.h"
+WebServer web_server(80);
+#endif
+// Set your router Wi-Fi below; if blank or unreachable, ESP32 creates "QuadPod-Buddy" hotspot (192.168.4.1)
 const char *WIFI_SSID = "YOUR_WIFI_SSID";
 const char *WIFI_PASS = "YOUR_WIFI_PASSWORD";
+const char *AP_SSID = "QuadPod-Buddy";
+const char *AP_PASS = "buddy1234";
 const uint16_t UDP_PORT = 4210;
 WiFiUDP udp;
 #endif
@@ -97,6 +106,7 @@ float speed_multiple = 1.0f;
 SemaphoreHandle_t state_mutex = nullptr;
 QueueHandle_t cmd_queue = nullptr;
 volatile bool abort_motion = false;
+volatile bool halt_no_stand = false;
 
 #if ENABLE_OLED
 OledEyes oled;
@@ -632,6 +642,7 @@ void motion_worker_task(void *param) {
     for (;;) {
         if (xQueueReceive(cmd_queue, &cmd, portMAX_DELAY) != pdTRUE) continue;
         abort_motion = false;
+        halt_no_stand = false;
         attach_all_servos();
         if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             direct_angle_mode = false;
@@ -660,6 +671,12 @@ void motion_worker_task(void *param) {
             body_dance(6);
             stand();
         }
+
+        // If STOP aborted a walk mid-step (and not R/CAL), settle safely back to stand()
+        if (abort_motion && !halt_no_stand && uxQueueMessagesWaiting(cmd_queue) == 0) {
+            abort_motion = false;
+            stand();
+        }
     }
 }
 
@@ -682,6 +699,7 @@ void handle_command(String cmd, Stream *reply = nullptr) {
     }
 
     if (cmd == "STOP") {
+        halt_no_stand = false;
         abort_motion = true;
         xQueueReset(cmd_queue);
         if (reply) reply->println("OK");
@@ -689,6 +707,7 @@ void handle_command(String cmd, Stream *reply = nullptr) {
     }
 
     if (cmd == "R") {
+        halt_no_stand = true;
         abort_motion = true;
         xQueueReset(cmd_queue);
         detach_all_servos();
@@ -698,6 +717,7 @@ void handle_command(String cmd, Stream *reply = nullptr) {
     }
 
     if (cmd == "CAL") {
+        halt_no_stand = true;
         abort_motion = true;
         xQueueReset(cmd_queue);
         attach_all_servos();
@@ -832,19 +852,60 @@ void setup() {
     xTaskCreatePinnedToCore(motion_worker_task, "MotionWorker", 4096, nullptr, 2, nullptr, 1);
 
 #if ENABLE_WIFI
-    WiFi.begin(WIFI_SSID, WIFI_PASS);
-    unsigned long startWait = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - startWait < 10000) {
-        delay(250);
+    bool connected_sta = false;
+    if (strcmp(WIFI_SSID, "YOUR_WIFI_SSID") != 0 && strlen(WIFI_SSID) > 0) {
+        WiFi.mode(WIFI_STA);
+        WiFi.begin(WIFI_SSID, WIFI_PASS);
+        unsigned long startWait = millis();
+        while (WiFi.status() != WL_CONNECTED && millis() - startWait < 8000) {
+            delay(250);
+        }
+        connected_sta = (WiFi.status() == WL_CONNECTED);
     }
-    if (WiFi.status() == WL_CONNECTED) {
-        udp.begin(UDP_PORT);
-        Serial.print("UDP listening on ");
-        Serial.print(WiFi.localIP());
-        Serial.print(":");
-        Serial.println(UDP_PORT);
-        set_mood(BotMood::IDLE, WiFi.localIP().toString());
+
+    String ipLabel;
+    if (connected_sta) {
+        ipLabel = WiFi.localIP().toString();
+        Serial.print("Wi-Fi STA connected: http://");
+        Serial.println(ipLabel);
+    } else {
+        WiFi.mode(WIFI_AP);
+        WiFi.softAP(AP_SSID, AP_PASS);
+        ipLabel = WiFi.softAPIP().toString();
+        Serial.print("Wi-Fi Hotspot '");
+        Serial.print(AP_SSID);
+        Serial.print("' ready: http://");
+        Serial.println(ipLabel);
     }
+
+    udp.begin(UDP_PORT);
+    set_mood(BotMood::IDLE, ipLabel);
+
+#if ENABLE_WEB_UI
+    web_server.on("/", HTTP_GET, []() {
+        web_server.send_P(200, "text/html", INDEX_HTML);
+    });
+    web_server.on("/cmd", HTTP_GET, []() {
+        String c = web_server.hasArg("c") ? web_server.arg("c") : "STAND";
+        int n = web_server.hasArg("n") ? web_server.arg("n").toInt() : 2;
+        c.toUpperCase();
+        enqueue_motion(c.c_str(), max(1, n));
+        web_server.send(200, "text/plain", "CMD:" + c);
+    });
+    web_server.on("/raw", HTTP_GET, []() {
+        String q = web_server.hasArg("q") ? web_server.arg("q") : "";
+        handle_command(q, nullptr);
+        web_server.send(200, "text/plain", "OK:" + q);
+    });
+    web_server.on("/speed", HTTP_GET, []() {
+        if (web_server.hasArg("v")) {
+            speed_multiple = constrain(web_server.arg("v").toFloat(), 0.4f, 2.0f);
+        }
+        web_server.send(200, "text/plain", "Speed " + String(speed_multiple, 1) + "x");
+    });
+    web_server.begin();
+    Serial.println("Web Controller HTTP server started on port 80");
+#endif
 #endif
 
 #if RUN_DEMO_IF_NO_PC
@@ -868,6 +929,9 @@ void loop() {
     }
 
 #if ENABLE_WIFI
+#if ENABLE_WEB_UI
+    web_server.handleClient();
+#endif
     int pktSize = udp.parsePacket();
     if (pktSize > 0) {
         char buf[200];

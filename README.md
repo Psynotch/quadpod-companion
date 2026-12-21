@@ -11,7 +11,8 @@ A friendly **12-DOF quadruped robot** with **animated SSD1306 OLED eyes**, **fac
    - `OledTask` on **Core 0** animates blinking/happy/listening/speaking/sleeping eyes at ~18 FPS without adding any servo jitter.
 2. **NaN / Domain Protection:** Guards division-by-zero in `set_site()` and clamps `acosf()` inputs inside `cartesian_to_polar()`.
 3. **Brownout-Safe Staggered Attach:** Attaches servos one by one (`45 ms` apart) instead of spiking 12 motors simultaneously.
-4. **Dual Control Mode:**
+4. **Three Control Modes (All Built In):**
+   - **ESP32 Active Web Controller (`http://192.168.4.1` or router IP):** Phone/laptop browser D-pad with **Hold-to-Walk**, speed slider, tricks (`Wave`, `Shake`, `Dance`), `90° Cal`, and live OLED eye mood buttons! Automatically creates a **`QuadPod-Buddy`** Wi-Fi hotspot (`buddy1234`) if no home Wi-Fi is configured.
    - **AI Companion Mode (PC + ESP32):** PC streams face-recognition greetings, Gemini voice replies, OLED mood faces (`FACE:HAPPY:Hi Owais!`), and 12-DOF angles over USB Serial or Wi-Fi UDP.
    - **Standalone / Serial Command Mode:** Accepts `CAL` (replaces `Legs.ino`), `CMD:STAND`, `CMD:SIT`, `CMD:FWD:5`, `CMD:BACK:5`, `CMD:LEFT:5`, `CMD:RIGHT:5`, `CMD:WAVE:3`, `CMD:SHAKE:3`, `CMD:DANCE:8`, `CMD:DEMO`, and `STOP`.
 
@@ -49,12 +50,12 @@ A friendly **12-DOF quadruped robot** with **animated SSD1306 OLED eyes**, **fac
 ## Setup & Usage
 
 ### 1. Flash the ESP32 Firmware
-1. Open [firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino) in **Arduino IDE** (keep `oled_eyes.h` in the same folder).
+1. Open [firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino) in **Arduino IDE** (keep `oled_eyes.h` and `web_controller.h` in the same folder).
 2. Install these libraries from **Tools → Manage Libraries**:
    - **`ESP32Servo`** (by Kevin Harrington)
    - **`Adafruit SSD1306`**
    - **`Adafruit GFX Library`**
-3. *(Optional)* Set `#define ENABLE_WIFI 1` for wireless UDP control, or `#define RUN_DEMO_IF_NO_PC 1` to run the standalone `Program1.ino` routine on boot.
+3. *(Optional)* Wi-Fi & the Active Web Controller are enabled by default (`#define ENABLE_WIFI 1`, `#define ENABLE_WEB_UI 1`)—connect to the **`QuadPod-Buddy`** hotspot (`buddy1234`) and open **`http://192.168.4.1`**, or edit `WIFI_SSID`/`WIFI_PASS` for your home router. Set `#define RUN_DEMO_IF_NO_PC 1` to run the standalone `Program1.ino` routine on boot.
 4. Select your ESP32 Dev Module and upload.
 
 ### 2. Install Python Dependencies
