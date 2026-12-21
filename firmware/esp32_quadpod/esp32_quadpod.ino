@@ -194,11 +194,10 @@ void polar_to_servo(int leg, float alpha, float beta, float gamma) {
 
 void servo_service_task(void *param) {
     (void)param;
-    TickType_t last_wake = xTaskGetTickCount();
-    const TickType_t period = pdMS_TO_TICKS(20); // Exact 50 Hz
+    const TickType_t period = pdMS_TO_TICKS(20); // ~50 Hz with guaranteed yield
 
     for (;;) {
-        vTaskDelayUntil(&last_wake, period);
+        vTaskDelay(period);
         if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(10)) != pdTRUE) continue;
 
         if (direct_angle_mode) {
@@ -847,15 +846,14 @@ void setup() {
     }
 #endif
 
-    attach_all_servos();
-    xTaskCreatePinnedToCore(servo_service_task, "ServoIK", 4096, nullptr, 3, nullptr, 1);
-    xTaskCreatePinnedToCore(motion_worker_task, "MotionWorker", 4096, nullptr, 2, nullptr, 1);
-
+    String ipLabel = "";
 #if ENABLE_WIFI
+    WiFi.persistent(false);
     bool connected_sta = false;
     if (strcmp(WIFI_SSID, "YOUR_WIFI_SSID") != 0 && strlen(WIFI_SSID) > 0) {
         WiFi.mode(WIFI_STA);
         WiFi.begin(WIFI_SSID, WIFI_PASS);
+        WiFi.setTxPower(WIFI_POWER_15dBm);
         unsigned long startWait = millis();
         while (WiFi.status() != WL_CONNECTED && millis() - startWait < 8000) {
             delay(250);
@@ -863,14 +861,14 @@ void setup() {
         connected_sta = (WiFi.status() == WL_CONNECTED);
     }
 
-    String ipLabel;
     if (connected_sta) {
         ipLabel = WiFi.localIP().toString();
         Serial.print("Wi-Fi STA connected: http://");
         Serial.println(ipLabel);
     } else {
-        WiFi.mode(WIFI_AP);
         WiFi.softAP(AP_SSID, AP_PASS);
+        delay(350);
+        WiFi.setTxPower(WIFI_POWER_15dBm);
         ipLabel = WiFi.softAPIP().toString();
         Serial.print("Wi-Fi Hotspot '");
         Serial.print(AP_SSID);
@@ -879,7 +877,6 @@ void setup() {
     }
 
     udp.begin(UDP_PORT);
-    set_mood(BotMood::IDLE, ipLabel);
 
 #if ENABLE_WEB_UI
     web_server.on("/", HTTP_GET, []() {
@@ -907,6 +904,11 @@ void setup() {
     Serial.println("Web Controller HTTP server started on port 80");
 #endif
 #endif
+
+    set_mood(BotMood::IDLE, ipLabel);
+    attach_all_servos();
+    xTaskCreatePinnedToCore(servo_service_task, "ServoIK", 4096, nullptr, 1, nullptr, 1);
+    xTaskCreatePinnedToCore(motion_worker_task, "MotionWorker", 4096, nullptr, 2, nullptr, 1);
 
 #if RUN_DEMO_IF_NO_PC
     enqueue_motion("DEMO", 1);

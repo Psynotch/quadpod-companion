@@ -36,6 +36,12 @@ public:
 
     bool begin() {
         Wire.begin(OLED_SDA_PIN, OLED_SCL_PIN);
+        Wire.setTimeOut(50);
+        Wire.beginTransmission(OLED_I2C_ADDR);
+        if (Wire.endTransmission() != 0) {
+            ready_ = false;
+            return false;
+        }
         if (!display_.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDR)) {
             ready_ = false;
             return false;
