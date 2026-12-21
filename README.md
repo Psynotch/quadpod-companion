@@ -1,107 +1,87 @@
-# QuadPod Companion ("Buddy") — 12-DOF / 8-DOF AI Spider Robot
+# QuadPod Companion ("Buddy") — 12-DOF AI Spider Robot (ESP32 + OLED)
 
-A friendly **12-DOF / 8-DOF quadruped robot** with **face recognition** and a **Gemini-powered conversational voice assistant**, ready out of the box for **Regis Hsu's 12-DOF Instructables Spider Robot** (`SG90 / MG90S` × 12) driven by an **ESP32**!
-
-Buddy recognizes enrolled faces by name, waves hello and wiggles when it sees you, gently turns toward faces when idle, and holds natural voice conversations while walking, turning, sitting, or waving on command.
+A friendly **12-DOF quadruped robot** with **animated SSD1306 OLED eyes**, **face recognition**, and a **Gemini-powered conversational voice assistant**, ported directly from **Regis Hsu's / SunFounder's Arduino Nano spider sketches** (`Legs.ino`, `Program1.ino`, `Program2.ino`) and hardened for **ESP32**.
 
 ---
 
-## Architecture (ESP32 Body + PC AI Brain)
+## What Makes This ESP32 Port Robust
 
-Because an **ESP32** cannot run full face recognition + speech recognition + Gemini AI locally, Buddy splits the workload cleanly:
-1. **ESP32 Body Controller ([firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino)):**
-   Drives all **12× SG90 / MG90S servos** directly via ESP32 hardware **LEDC PWM** (no PCA9685 needed!) and receives smooth 50 Hz frames over **USB Serial** or **wireless Wi-Fi UDP**.
-2. **PC / Laptop AI Brain (`main.py`):**
-   Runs **OpenCV YuNet + SFace** face recognition (using your PC webcam, USB camera, or an **ESP32-CAM** Wi-Fi stream), microphone STT + TTS, Gemini AI conversation, and **Regis Hsu's 12-DOF Inverse Kinematics** (`src/kinematics_12dof.py`: `length_a=55`, `length_b=77.5`, `length_c=27.5`).
+1. **Dual-Core FreeRTOS Engine (Replaces AVR `FlexiTimer2`):**
+   - `ServoIK` task on **Core 1** runs Regis Hsu's 50 Hz (`20 ms`) straight-line Cartesian interpolation using a FreeRTOS mutex (no ISR race conditions and no Watchdog `while(1)` resets).
+   - `OledTask` on **Core 0** animates blinking/happy/listening/speaking/sleeping eyes at ~18 FPS without adding any servo jitter.
+2. **NaN / Domain Protection:** Guards division-by-zero in `set_site()` and clamps `acosf()` inputs inside `cartesian_to_polar()`.
+3. **Brownout-Safe Staggered Attach:** Attaches servos one by one (`45 ms` apart) instead of spiking 12 motors simultaneously.
+4. **Dual Control Mode:**
+   - **AI Companion Mode (PC + ESP32):** PC streams face-recognition greetings, Gemini voice replies, OLED mood faces (`FACE:HAPPY:Hi Owais!`), and 12-DOF angles over USB Serial or Wi-Fi UDP.
+   - **Standalone / Serial Command Mode:** Accepts `CAL` (replaces `Legs.ino`), `CMD:STAND`, `CMD:SIT`, `CMD:FWD:5`, `CMD:BACK:5`, `CMD:LEFT:5`, `CMD:RIGHT:5`, `CMD:WAVE:3`, `CMD:SHAKE:3`, `CMD:DANCE:8`, `CMD:DEMO`, and `STOP`.
 
 ---
 
-## Hardware Bill of Materials (Regis Hsu 12-DOF + ESP32)
-
-| Component | Qty | Notes |
-| --- | --- | --- |
-| **ESP32 DevKit** (30-pin / 38-pin) | 1 | Drives all 12 SG90s directly via LEDC PWM |
-| **SG90 / MG90S Micro Servos** | 12 | 3 per leg (Femur, Tibia, Coxa) for Regis Hsu's 100%-scale prints *(MG996R will NOT fit stock prints)* |
-| **5V 4A–5A UBEC / Power Supply** | 1 | **Critical:** Never power 12 SG90s from ESP32 USB/VIN! Power servos externally + share GND |
-| **Camera** | 1 | PC/USB webcam OR **ESP32-CAM** streaming MJPEG over Wi-Fi |
-| **Microphone + Speaker** | 1 | Laptop mic/speakers or USB headset |
+## Hardware & Wiring (ESP32 + 12× SG90 + SSD1306 OLED)
 
 > [!CAUTION]
-> **Power Warning:** Never power 12 servos through an ESP32 `5V`/`VIN` pin or USB port. Connect a `5V 4A–5A` UBEC (or 2S LiPo + 5V 5A buck converter) directly to the servo `+` power rail and connect its **GND** to an ESP32 **GND** pin.
+> **Power Warning:** Never power 12× SG90/MG90S servos from the ESP32 `5V`/`VIN` pin or USB port. Feed the servo power rail from a dedicated **5V 4A–5A UBEC** (or 2S LiPo + 5V 5A buck converter) and tie its **GND** to an ESP32 **GND** pin.
+
+### 1. Servos (12 Strapping-Safe GPIOs)
+
+| Channel | Joint | Leg | Nano Pin (Old) | ESP32 GPIO (New) |
+| --- | --- | --- | --- | --- |
+| `0` / `1` / `2` | `fr_femur` / `fr_tibia` / `fr_coxa` | Front-Right | `D2` / `D3` / `D4` | `GPIO 13` / `GPIO 14` / `GPIO 27` |
+| `3` / `4` / `5` | `rr_femur` / `rr_tibia` / `rr_coxa` | Rear-Right | `D5` / `D6` / `D7` | `GPIO 26` / `GPIO 25` / `GPIO 33` |
+| `6` / `7` / `8` | `fl_femur` / `fl_tibia` / `fl_coxa` | Front-Left | `D8` / `D9` / `D10` | `GPIO 32` / `GPIO 18` / `GPIO 19` |
+| `9` / `10` / `11` | `rl_femur` / `rl_tibia` / `rl_coxa` | Rear-Left | `D11` / `D12` / `D13` | `GPIO 23` / `GPIO 4` / `GPIO 16` |
+
+*(If using an ESP32-WROVER board with PSRAM, change `16` to `17` or `5` in `firmware/esp32_quadpod/esp32_quadpod.ino`.)*
+
+### 2. SSD1306 128×64 I2C OLED (Optional Animated Eyes)
+
+| OLED Pin | ESP32 Pin |
+| --- | --- |
+| `VCC` | `3.3V` |
+| `GND` | `GND` |
+| `SDA` | `GPIO 21` |
+| `SCL` | `GPIO 22` |
+
+*(If no OLED is connected yet, the firmware detects that cleanly and continues running without errors.)*
 
 ---
 
-## ESP32 12-DOF Wiring Table (Strapping-Safe GPIOs)
+## Setup & Usage
 
-| Channel | Joint | Leg | ESP32 GPIO |
-| --- | --- | --- | --- |
-| `0` / `1` / `2` | `fr_femur` / `fr_tibia` / `fr_coxa` | Front-Right | `13` / `14` / `27` |
-| `3` / `4` / `5` | `rr_femur` / `rr_tibia` / `rr_coxa` | Rear-Right | `26` / `25` / `33` |
-| `6` / `7` / `8` | `fl_femur` / `fl_tibia` / `fl_coxa` | Front-Left | `32` / `18` / `19` |
-| `9` / `10` / `11` | `rl_femur` / `rl_tibia` / `rl_coxa` | Rear-Left | `21` / `22` / `23` |
+### 1. Flash the ESP32 Firmware
+1. Open [firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino) in **Arduino IDE** (keep `oled_eyes.h` in the same folder).
+2. Install these libraries from **Tools → Manage Libraries**:
+   - **`ESP32Servo`** (by Kevin Harrington)
+   - **`Adafruit SSD1306`**
+   - **`Adafruit GFX Library`**
+3. *(Optional)* Set `#define ENABLE_WIFI 1` for wireless UDP control, or `#define RUN_DEMO_IF_NO_PC 1` to run the standalone `Program1.ino` routine on boot.
+4. Select your ESP32 Dev Module and upload.
 
-*(Building an 8-DOF robot instead? Set `robot.dof: 8` in `config.yaml` and see `cad/quadpod_8dof.scad` or `cad/quadpod_8dof_mg996r.scad`.)*
-
----
-
-## Setup & Assembly Workflow
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/Psynotch/quadpod-companion.git
-cd quadpod-companion
-```
-
-### 2. Flash the ESP32 Servo Firmware
-1. Open [firmware/esp32_quadpod/esp32_quadpod.ino](firmware/esp32_quadpod/esp32_quadpod.ino) in **Arduino IDE**.
-2. Install **`ESP32Servo`** (by Kevin Harrington) from **Tools → Manage Libraries**.
-3. *(Optional Wireless Mode)* Set `#define ENABLE_WIFI 1` and fill in your `WIFI_SSID` / `WIFI_PASS`; check Serial Monitor at `115200` baud for its IP address.
-4. Select your ESP32 board & COM port and click **Upload**.
-
-### 3. Install Python Dependencies on Your PC
+### 2. Install Python Dependencies
 ```bash
 pip install -r requirements.txt
 ```
-*(Named face recognition uses OpenCV **YuNet + SFace** out of the box—no `dlib` or `cmake` compilation needed!)*
 
-### 4. Center All 12 Servos Before Attaching Horns!
+### 3. Center All 12 Servos Before Attaching Horns
+You can center servos **either** from Arduino Serial Monitor (`115200` baud → send `CAL`) **or** from Python:
 ```bash
 python scripts/calibrate_servos.py --port COM3
 ```
-At `90°` on every servo:
-- **Coxa (`90°`)** points straight out sideways perpendicular to the leg bracket.
-- **Femur (`90°`)** is horizontal.
-- **Tibia (`90°`)** points straight down 90° from the femur (`-77.5 mm`).
+Attach the horns in the `90°` assembly pose (coxa straight out, femur horizontal, tibia straight down).
 
-Attach the horns in this exact pose, then press **Enter**. *(Any slight angle mismatch can be fine-tuned later via `trim_deg` in `config.yaml`.)*
-
-### 5. Set Your Gemini API Key & Enroll Your Face
+### 4. Enroll Your Face & Launch Buddy
 ```powershell
 $env:GEMINI_API_KEY="your-api-key-here"
 python scripts/enroll_face.py --name Owais --count 5
-```
-
-### 6. Run Buddy!
-```bash
-# Auto-detect ESP32 over USB Serial + Mic + Webcam
-python main.py
-
-# Explicit COM port or Wireless Wi-Fi UDP
 python main.py --port COM3
+# Or wireless Wi-Fi UDP:
 python main.py --udp 192.168.1.50
-
-# With an ESP32-CAM Wi-Fi video stream
-python main.py --udp 192.168.1.50 --camera http://192.168.1.51:81/stream
-
-# Simulation / keyboard chat without hardware
-python main.py --mock --text
 ```
 
 ### Voice Commands You Can Try
-- *"Hey Buddy, say hello!"* → Waves front-right leg and greets you
+- *"Hey Buddy, say hello!"* / *"shake my hand!"* / *"do a dance!"*
 - *"Hey Buddy, walk forward"* / *"step back"* / *"turn left"* / *"turn right"*
 - *"Hey Buddy, sit down"* / *"stand up"* / *"do a happy wiggle!"*
-- Ask any question (*"Hey Buddy, tell me a space fact!"*) and Buddy chats naturally using Gemini.
 
 ---
 

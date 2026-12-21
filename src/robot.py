@@ -71,7 +71,9 @@ class QuadpodCompanion:
             "turn_left": lambda: self.gait.turn_left(cycles=2),
             "turn_right": lambda: self.gait.turn_right(cycles=2),
             "wave": self.gait.wave_hello,
+            "shake": self.gait.hand_shake,
             "wiggle": self.gait.happy_wiggle,
+            "dance": self.gait.body_dance,
         }
 
     @property
@@ -96,8 +98,10 @@ class QuadpodCompanion:
         """Process one user command/question, speak reply, and queue body action."""
         person = self.visible_person
         resp = self.brain.respond(text, visible_person=person)
+        self.servos.send_face_mood("SPEAK")
         self.speech.speak(resp.reply)
         self.enqueue_action(resp.action)
+        self.servos.send_face_mood("IDLE")
         return resp.action
 
     def process_faces(
@@ -115,6 +119,7 @@ class QuadpodCompanion:
             return None
 
         if primary.is_known and self.greeter.should_greet(primary.name, now=now):
+            self.servos.send_face_mood("HAPPY", f"Hi {primary.name}!")
             self.speech.speak(f"Hey {primary.name}! So good to see you!")
             self.enqueue_action("wave")
         elif (
@@ -144,10 +149,12 @@ class QuadpodCompanion:
 
     def _voice_worker(self) -> None:
         while not self._stop_event.is_set():
+            self.servos.send_face_mood("LISTEN")
             text = self.speech.listen_command()
             if text is None:
                 continue
             if text.lower() in ("quit", "exit", "bye", "shutdown"):
+                self.servos.send_face_mood("SLEEP")
                 self.speech.speak("Goodbye! Resting my legs now.")
                 self._stop_event.set()
                 break

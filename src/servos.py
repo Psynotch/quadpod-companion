@@ -90,6 +90,9 @@ class ServoController(ABC):
     def _flush_frame(self) -> None:
         """Optional hook for frame-batched controllers (ESP32 Serial/UDP)."""
 
+    def send_face_mood(self, mood: str, label: str = "") -> None:
+        """Optional hook to update an attached OLED eye display."""
+
     @abstractmethod
     def _write_channel(self, channel: int, physical_deg: float) -> None:
         """Write physical angle (0..180) to hardware or mock driver."""
@@ -163,6 +166,12 @@ class ESP32SerialServoController(ServoController):
         with self._lock:
             self._serial.write(frame.encode("ascii"))
 
+    def send_face_mood(self, mood: str, label: str = "") -> None:
+        clean_label = label.replace("\n", " ").replace("\r", " ")[:28]
+        cmd = f"FACE:{mood.upper()}:{clean_label}\n" if clean_label else f"FACE:{mood.upper()}\n"
+        with self._lock:
+            self._serial.write(cmd.encode("ascii"))
+
     def release_all(self) -> None:
         with self._lock:
             try:
@@ -192,6 +201,12 @@ class ESP32UDPServoController(ServoController):
         frame = format_all_servos_frame(self._physical_channels, num_channels=num_ch)
         with self._lock:
             self._sock.sendto(frame.encode("ascii"), self._addr)
+
+    def send_face_mood(self, mood: str, label: str = "") -> None:
+        clean_label = label.replace("\n", " ").replace("\r", " ")[:28]
+        cmd = f"FACE:{mood.upper()}:{clean_label}\n" if clean_label else f"FACE:{mood.upper()}\n"
+        with self._lock:
+            self._sock.sendto(cmd.encode("ascii"), self._addr)
 
     def release_all(self) -> None:
         with self._lock:

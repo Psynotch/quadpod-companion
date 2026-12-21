@@ -23,20 +23,22 @@ VALID_ACTIONS = (
     "turn_left",
     "turn_right",
     "wave",
+    "shake",
     "wiggle",
+    "dance",
 )
 
 SYSTEM_INSTRUCTIONS_TEMPLATE = """{personality}
 
-You also control your 8-DOF quadruped robot body!
+You also control your quadruped spider robot body!
 Always respond ONLY with valid JSON matching this exact schema:
 {{
   "reply": "<short, friendly spoken sentence>",
-  "action": "<one of: none, stand, sit, walk_forward, walk_backward, turn_left, turn_right, wave, wiggle>"
+  "action": "<one of: none, stand, sit, walk_forward, walk_backward, turn_left, turn_right, wave, shake, wiggle, dance>"
 }}
 
 Guidelines:
-- Choose an action only when the user asks you to move/pose or when a friendly gesture (wave/wiggle) fits naturally.
+- Choose an action only when the user asks you to move/pose or when a friendly gesture (wave/shake/wiggle/dance) fits naturally.
 - Keep "reply" concise and conversational (1-3 sentences, no markdown or emojis).
 """
 
@@ -97,6 +99,8 @@ class FallbackBrain:
         q = user_text.lower()
         who = f" {visible_person}" if visible_person and visible_person != "Unknown" else ""
 
+        if "shake" in q:
+            return RobotResponse(f"Nice to meet you{who}! Shake my paw!", "shake")
         if any(k in q for k in ("wave", "hello", "hi", "hey")):
             return RobotResponse(f"Hey{who}! It's great to hang out with you!", "wave")
         if "sit" in q:
@@ -111,7 +115,9 @@ class FallbackBrain:
             return RobotResponse("Turning left!", "turn_left")
         if "right" in q:
             return RobotResponse("Turning right!", "turn_right")
-        if any(k in q for k in ("dance", "wiggle", "happy")):
+        if "dance" in q:
+            return RobotResponse("Watch my spider dance moves!", "dance")
+        if any(k in q for k in ("wiggle", "happy")):
             return RobotResponse("Here is my happy spider wiggle!", "wiggle")
 
         return RobotResponse(

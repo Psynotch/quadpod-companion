@@ -15,7 +15,8 @@ robot:
   servo_min_pulse_us: 500
   servo_max_pulse_us: 2400
 
-  # 12-DOF Channel Map (Regis Hsu Spider on ESP32 GPIOs 13,14,27, 26,25,33, 32,18,19, 21,22,23)
+  # 12-DOF Channel Map (Regis Hsu Spider on ESP32 GPIOs 13,14,27, 26,25,33, 32,18,19, 23,4,16)
+  # Note: GPIO 21 (SDA) and GPIO 22 (SCL) are reserved for the SSD1306 OLED screen.
   # FR = Front-Right, RR = Rear-Right, FL = Front-Left, RL = Rear-Left
   joints:
     fr_femur: { channel: 0,  neutral_deg: 90.0, min_deg: 10.0, max_deg: 170.0, trim_deg: 0.0, invert: false }

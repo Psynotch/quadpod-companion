@@ -10,7 +10,7 @@ from src.kinematics_12dof import Spider12DOFGait, cartesian_to_polar, polar_to_s
 from src.robot import QuadpodCompanion
 from src.servos import MockServoController, format_all_servos_frame
 from src.vision import FaceObservation, FaceRecognizer, GreetingTracker, pick_primary_face
-from src.voice import extract_wake_command, parse_llm_response
+from src.voice import FallbackBrain, extract_wake_command, parse_llm_response
 
 
 class DummySpeech:
@@ -90,6 +90,10 @@ class TestVoiceAndParsing(unittest.TestCase):
 
         invalid = parse_llm_response('{"reply": "Oops", "action": "fly_to_moon"}')
         self.assertEqual(invalid.action, "none")
+
+        brain = FallbackBrain("Buddy")
+        self.assertEqual(brain.respond("shake my hand").action, "shake")
+        self.assertEqual(brain.respond("do a dance").action, "dance")
 
 
 class TestVisionAndCoordinator(unittest.TestCase):

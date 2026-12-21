@@ -74,7 +74,6 @@ class QuadpodGait:
             val = direction + side_turn
             return max(-1.0, min(1.0, val))
 
-        # Initial hip offsets before Phase 0 (FL swings first from -S -> +S)
         hip_offsets = {
             "fl": -s * leg_sign("fl"),
             "rr": (-s / 3.0) * leg_sign("rr"),
@@ -85,11 +84,8 @@ class QuadpodGait:
         sequence: list[CrawlStep] = []
 
         for swing_leg in LEGS:
-            # 1. Lift the swing leg off the ground
-            lift_targets = {f"{swing_leg}_knee": k_lift}
-            sequence.append(CrawlStep(lift_targets))
+            sequence.append(CrawlStep({f"{swing_leg}_knee": k_lift}))
 
-            # 2. Swing lifted leg forward while planted legs push backward evenly
             sweep_targets: dict[str, float] = {}
             for leg in LEGS:
                 sign = leg_sign(leg)
@@ -100,7 +96,6 @@ class QuadpodGait:
                 sweep_targets[f"{leg}_hip"] = 90.0 + hip_offsets[leg]
             sequence.append(CrawlStep(sweep_targets))
 
-            # 3. Plant the swing leg back onto the ground
             sequence.append(CrawlStep({f"{swing_leg}_knee": k_stand}))
 
         return sequence
@@ -147,7 +142,6 @@ class QuadpodGait:
         k_stand = self.cfg.stand_knee_deg
         k_wave = k_stand + self.cfg.lift_offset_deg - 10.0
 
-        # Shift rear-left & front-left knees slightly firmer, lift FR
         self.servos.move_smooth({"fr_knee": k_wave}, duration_sec=0.2, steps=6)
         for _ in range(3):
             self.servos.move_smooth({"fr_hip": 120.0}, duration_sec=0.14, steps=5)
@@ -182,3 +176,11 @@ class QuadpodGait:
             steps=5,
         )
         self.stand(duration_sec=0.2)
+
+    def hand_shake(self) -> None:
+        """Fallback shake gesture for 8-DOF robots."""
+        self.wave_hello()
+
+    def body_dance(self) -> None:
+        """Fallback dance gesture for 8-DOF robots."""
+        self.happy_wiggle()

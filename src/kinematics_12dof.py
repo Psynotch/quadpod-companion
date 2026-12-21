@@ -270,3 +270,37 @@ class Spider12DOFGait:
             duration_sec=0.15,
         )
         self.stand(duration_sec=0.2)
+
+    def hand_shake(self) -> None:
+        """Extend front-right leg and shake up and down."""
+        g = self.geom
+        self.stand(duration_sec=0.22)
+        self._move_sites({"fr": (g.x_default - 25.0, g.y_default + 25.0, 20.0)}, duration_sec=0.22)
+        for _ in range(3):
+            self._move_sites({"fr": (g.x_default - 25.0, g.y_default + 25.0, 42.0)}, duration_sec=0.14)
+            self._move_sites({"fr": (g.x_default - 25.0, g.y_default + 25.0, 8.0)}, duration_sec=0.14)
+        self.stand(duration_sec=0.25)
+
+    def body_dance(self) -> None:
+        """Rhythmic forward-back tilt dance inspired by Regis Hsu's Program1.ino."""
+        g = self.geom
+        self.stand(duration_sec=0.2)
+        self._move_sites(
+            {
+                "fr": (g.x_default, g.y_default, g.z_default - 18.0),
+                "fl": (g.x_default, g.y_default, g.z_default - 18.0),
+                "rr": (g.x_default, g.y_default, g.z_default + 12.0),
+                "rl": (g.x_default, g.y_default, g.z_default + 12.0),
+            },
+            duration_sec=0.2,
+        )
+        for _ in range(4):
+            self._move_sites(
+                {leg: (g.x_default, g.y_default + (20.0 if leg in ("fr", "fl") else -20.0), g.z_default) for leg in LEGS_12DOF},
+                duration_sec=0.15,
+            )
+            self._move_sites(
+                {leg: (g.x_default, g.y_default + (-20.0 if leg in ("fr", "fl") else 20.0), g.z_default) for leg in LEGS_12DOF},
+                duration_sec=0.15,
+            )
+        self.stand(duration_sec=0.22)
