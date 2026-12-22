@@ -30,7 +30,7 @@ A friendly **12-DOF quadruped robot** with **animated SSD1306 OLED eyes**, **fac
 | `0` / `1` / `2` | `fr_femur` / `fr_tibia` / `fr_coxa` | Front-Right | `D2` / `D3` / `D4` | `GPIO 13` / `GPIO 14` / `GPIO 27` |
 | `3` / `4` / `5` | `rr_femur` / `rr_tibia` / `rr_coxa` | Rear-Right | `D5` / `D6` / `D7` | `GPIO 26` / `GPIO 25` / `GPIO 33` |
 | `6` / `7` / `8` | `fl_femur` / `fl_tibia` / `fl_coxa` | Front-Left | `D8` / `D9` / `D10` | `GPIO 32` / `GPIO 18` / `GPIO 19` |
-| `9` / `10` / `11` | `rl_femur` / `rl_tibia` / `rl_coxa` | Rear-Left | `D11` / `D12` / `D13` | `GPIO 23` / `GPIO 4` / `GPIO 16` |
+| `9` / `10` / `11` | `rl_femur` / `rl_tibia` / `rl_coxa` | Rear-Left | `D11` / `D12` / `D13` | `GPIO 16` / `GPIO 4` / `GPIO 23` |
 
 *(If using an ESP32-WROVER board with PSRAM, change `16` to `17` or `5` in `firmware/esp32_quadpod/esp32_quadpod.ino`.)*
 

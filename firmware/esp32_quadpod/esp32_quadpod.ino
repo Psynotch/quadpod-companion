@@ -55,12 +55,12 @@ WiFiUDP udp;
 //   Leg 0 (FR): {13, 14, 27}
 //   Leg 1 (RR): {26, 25, 33}
 //   Leg 2 (FL): {32, 18, 19}
-//   Leg 3 (RL): {23,  4, 16}  (change 16 -> 17 or 5 if using a WROVER PSRAM board)
+//   Leg 3 (RL): {16,  4, 23}  (change 16 -> 17 or 5 if using a WROVER PSRAM board)
 const int SERVO_PIN[4][3] = {
     {13, 14, 27},
     {26, 25, 33},
     {32, 18, 19},
-    {23,  4, 16}
+    {16,  4, 23}
 };
 
 const int MIN_PULSE_US = 500;
