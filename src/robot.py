@@ -1,4 +1,4 @@
-"""Main coordinator linking vision, friendly voice assistant, and 8-DOF gait."""
+"""Main coordinator linking vision, voice, and 8-/12-DOF robot motion."""
 
 from __future__ import annotations
 
@@ -32,6 +32,10 @@ class QuadpodCompanion:
         text_mode: bool = False,
     ) -> None:
         self.cfg = config
+        # All gait/body movements share this lock. Face tracking must never
+        # write servo targets while a queued action is running.
+        self._motion_lock = threading.RLock()
+        self._speech_lock = threading.Lock()
         self.servos = servos or create_servo_controller(config.robot)
         if config.robot.dof == 12:
             geom = SpiderGeometry(
@@ -89,19 +93,28 @@ class QuadpodCompanion:
         handler = self._action_map.get(action)
         if handler is None:
             return False
-        with self._state_lock:
-            self._current_action = action
-        handler()
+        # Keep each gait/gesture atomic with respect to face-follow movement.
+        with self._motion_lock:
+            with self._state_lock:
+                self._current_action = action
+            handler()
         return True
+
+    def _speak(self, text: str) -> None:
+        """Serialize all speech output from the vision and voice threads."""
+        with self._speech_lock:
+            self.speech.speak(text)
 
     def handle_user_utterance(self, text: str) -> str:
         """Process one user command/question, speak reply, and queue body action."""
         person = self.visible_person
         resp = self.brain.respond(text, visible_person=person)
         self.servos.send_face_mood("SPEAK")
-        self.speech.speak(resp.reply)
+        try:
+            self._speak(resp.reply)
+        finally:
+            self.servos.send_face_mood("IDLE")
         self.enqueue_action(resp.action)
-        self.servos.send_face_mood("IDLE")
         return resp.action
 
     def process_faces(
@@ -120,21 +133,26 @@ class QuadpodCompanion:
 
         if primary.is_known and self.greeter.should_greet(primary.name, now=now):
             self.servos.send_face_mood("HAPPY", f"Hi {primary.name}!")
-            self.speech.speak(f"Hey {primary.name}! So good to see you!")
+            self._speak(f"Hey {primary.name}! So good to see you!")
             self.enqueue_action("wave")
-        elif (
-            self.cfg.vision.track_face_idle
-            and self._action_queue.empty()
-        ):
-            err_x = primary.center[0] - (frame_width / 2.0)
-            if abs(err_x) > self.cfg.vision.face_deadband_px:
-                delta = max(-4.0, min(4.0, err_x * self.cfg.vision.yaw_track_gain))
-                self.gait.look_yaw(delta, duration_sec=0.06)
+        elif self.cfg.vision.track_face_idle and not self._stop_event.is_set():
+            # Tracking is deliberately best-effort: skip this frame rather than
+            # competing with an active or queued gait/gesture.
+            if self._motion_lock.acquire(blocking=False):
+                try:
+                    if self._action_queue.empty() and not self._stop_event.is_set():
+                        err_x = primary.center[0] - (frame_width / 2.0)
+                        if abs(err_x) > self.cfg.vision.face_deadband_px:
+                            delta = max(-4.0, min(4.0, err_x * self.cfg.vision.yaw_track_gain))
+                            self.gait.look_yaw(delta, duration_sec=0.06)
+                finally:
+                    self._motion_lock.release()
 
         return primary
 
     def _motion_worker(self) -> None:
-        self.gait.stand()
+        with self._motion_lock:
+            self.gait.stand()
         while not self._stop_event.is_set():
             try:
                 action = self._action_queue.get(timeout=0.2)
@@ -155,7 +173,7 @@ class QuadpodCompanion:
                 continue
             if text.lower() in ("quit", "exit", "bye", "shutdown"):
                 self.servos.send_face_mood("SLEEP")
-                self.speech.speak("Goodbye! Resting my legs now.")
+                self._speak("Goodbye! Resting my legs now.")
                 self._stop_event.set()
                 break
             self.handle_user_utterance(text)
@@ -237,9 +255,17 @@ class QuadpodCompanion:
                     cv2.destroyAllWindows()
                 except Exception:
                     pass
-            motion_thread.join(timeout=2.0)
-            self.gait.sit(duration_sec=0.3)
-            self.servos.release_all()
+            # Do not issue the shutdown pose while a walk/gesture is still
+            # writing servo targets. Actions are finite, so wait for the worker
+            # to finish before sitting and releasing the hardware.
+            motion_thread.join()
+            with self._motion_lock:
+                try:
+                    self.gait.sit(duration_sec=0.3)
+                except Exception:
+                    logger.exception("Could not move Buddy into the shutdown sit pose.")
+                finally:
+                    self.servos.release_all()
             if voice_thread is not None:
                 voice_thread.join(timeout=0.5)
             logger.info("QuadPod Companion shut down cleanly.")
