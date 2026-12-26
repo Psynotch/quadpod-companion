@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import tempfile
+import threading
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -196,6 +197,7 @@ class SpeechIO:
         self._recognizer = None
         self._mic = None
         self._tts = None
+        self._speak_lock = threading.Lock()
 
         if not force_text and cfg.stt_backend in ("auto", "google"):
             try:
@@ -256,21 +258,24 @@ class SpeechIO:
 
     def speak(self, text: str) -> None:
         """Speak text aloud via pyttsx3/gTTS and print to console."""
-        print(f"Buddy> {text}")
-        if self._tts is not None:
-            try:
-                self._tts.say(text)
-                self._tts.runAndWait()
-                return
-            except Exception as exc:
-                logger.debug("pyttsx3 speak failed: %s", exc)
+        # pyttsx3 and audio playback backends are not thread-safe. Face
+        # recognition and the voice worker can both request speech.
+        with self._speak_lock:
+            print(f"Buddy> {text}")
+            if self._tts is not None:
+                try:
+                    self._tts.say(text)
+                    self._tts.runAndWait()
+                    return
+                except Exception as exc:
+                    logger.debug("pyttsx3 speak failed: %s", exc)
 
-        if self.cfg.tts_backend == "gtts":
-            try:
-                from gtts import gTTS  # type: ignore import-not-found
+            if self.cfg.tts_backend == "gtts":
+                try:
+                    from gtts import gTTS  # type: ignore import-not-found
 
-                with tempfile.NamedTemporaryFile(suffix=".mp3", delete=True) as tmp:
-                    gTTS(text=text, lang="en").save(tmp.name)
-                    os.system(f"mpg123 -q {tmp.name}")
-            except Exception as exc:
-                logger.debug("gTTS speak failed: %s", exc)
+                    with tempfile.NamedTemporaryFile(suffix=".mp3", delete=True) as tmp:
+                        gTTS(text=text, lang="en").save(tmp.name)
+                        os.system(f"mpg123 -q {tmp.name}")
+                except Exception as exc:
+                    logger.debug("gTTS speak failed: %s", exc)
