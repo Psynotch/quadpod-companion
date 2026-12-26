@@ -126,12 +126,35 @@ void polar_to_servo(int leg, float alpha, float beta, float gamma);
 // ---------------- Servo Attach / Detach (Brownout-Safe Staggered) ----------------
 void attach_all_servos() {
     for (int i = 0; i < 4; i++) {
+        float leg_deg[3] = {90.0f, 90.0f, 90.0f};
+        bool direct = false;
+        if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            direct = direct_angle_mode;
+            if (direct) {
+                for (int j = 0; j < 3; j++) leg_deg[j] = direct_angles[i * 3 + j];
+            } else {
+                float a, b, g;
+                cartesian_to_polar(a, b, g, site_now[i][0], site_now[i][1], site_now[i][2]);
+                if (i == 0 || i == 3) {
+                    leg_deg[0] = 90.0f - a;
+                    leg_deg[1] = b;
+                    leg_deg[2] = g + 90.0f;
+                } else {
+                    leg_deg[0] = a + 90.0f;
+                    leg_deg[1] = 180.0f - b;
+                    leg_deg[2] = 90.0f - g;
+                }
+            }
+            xSemaphoreGive(state_mutex);
+        }
+
         for (int j = 0; j < 3; j++) {
             if (!servo_attached[i][j]) {
                 servo_obj[i][j].setPeriodHertz(50);
                 servo_obj[i][j].attach(SERVO_PIN[i][j], MIN_PULSE_US, MAX_PULSE_US);
+                servo_obj[i][j].write(constrain((int)roundf(leg_deg[j]), 0, 180));
                 servo_attached[i][j] = true;
-                vTaskDelay(pdMS_TO_TICKS(45));
+                vTaskDelay(pdMS_TO_TICKS(120));
             }
         }
     }
@@ -642,11 +665,11 @@ void motion_worker_task(void *param) {
         if (xQueueReceive(cmd_queue, &cmd, portMAX_DELAY) != pdTRUE) continue;
         abort_motion = false;
         halt_no_stand = false;
-        attach_all_servos();
         if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             direct_angle_mode = false;
             xSemaphoreGive(state_mutex);
         }
+        attach_all_servos();
 
         String op(cmd.name);
         int n = max(1, cmd.count);
@@ -719,12 +742,12 @@ void handle_command(String cmd, Stream *reply = nullptr) {
         halt_no_stand = true;
         abort_motion = true;
         xQueueReset(cmd_queue);
-        attach_all_servos();
         if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             direct_angle_mode = true;
             for (int i = 0; i < 12; i++) direct_angles[i] = 90.0f;
             xSemaphoreGive(state_mutex);
         }
+        attach_all_servos();
         set_mood(BotMood::CALIBRATE);
         if (reply) reply->println("OK");
         return;
@@ -732,7 +755,6 @@ void handle_command(String cmd, Stream *reply = nullptr) {
 
     // Direct 12-servo angle frame: A:a0,...,a11
     if (cmd.startsWith("A:")) {
-        attach_all_servos();
         String payload = cmd.substring(2);
         if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
             direct_angle_mode = true;
@@ -746,6 +768,7 @@ void handle_command(String cmd, Stream *reply = nullptr) {
             }
             xSemaphoreGive(state_mutex);
         }
+        attach_all_servos();
         if (reply) reply->println("OK");
         return;
     }
@@ -758,12 +781,12 @@ void handle_command(String cmd, Stream *reply = nullptr) {
             int ch = cmd.substring(c1 + 1, c2).toInt();
             float deg = constrain(cmd.substring(c2 + 1).toFloat(), 0.0f, 180.0f);
             if (ch >= 0 && ch < 12) {
-                attach_all_servos();
                 if (xSemaphoreTake(state_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
                     direct_angle_mode = true;
                     direct_angles[ch] = deg;
                     xSemaphoreGive(state_mutex);
                 }
+                attach_all_servos();
                 if (reply) reply->println("OK");
             }
         }
@@ -906,7 +929,8 @@ void setup() {
 #endif
 
     set_mood(BotMood::IDLE, ipLabel);
-    attach_all_servos();
+    // Keep servos detached on boot to avoid 12-motor inrush current spikes;
+    // servos wake up staggered (120 ms/servo) on the first Stand/Cal/Move command.
     xTaskCreatePinnedToCore(servo_service_task, "ServoIK", 4096, nullptr, 1, nullptr, 1);
     xTaskCreatePinnedToCore(motion_worker_task, "MotionWorker", 4096, nullptr, 2, nullptr, 1);
 
@@ -914,7 +938,7 @@ void setup() {
     enqueue_motion("DEMO", 1);
 #endif
 
-    Serial.println("QuadPod ESP32 Robust 12-DOF Ready");
+    Serial.println("QuadPod ESP32 Robust 12-DOF Ready (servos idle until command)");
 }
 
 String serial_buf;
