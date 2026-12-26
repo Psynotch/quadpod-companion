@@ -1,4 +1,4 @@
-"""CLI entry point for the 8-DOF AI QuadPod Companion Robot."""
+"""CLI entry point for the configurable 8-/12-DOF AI QuadPod Companion Robot."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from src.robot import QuadpodCompanion
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Buddy: 8-DOF QuadPod Robot with Face Recognition & Gemini Voice."
+        description="Buddy: 12-DOF ESP32 QuadPod Robot with Face Recognition & Gemini Voice (also supports 8-DOF)."
     )
     parser.add_argument("--config", default="config.yaml", help="Path to config.yaml")
     parser.add_argument("--mock", action="store_true", help="Force MockServoController")
