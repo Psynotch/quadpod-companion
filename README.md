@@ -10,7 +10,7 @@ A friendly **12-DOF quadruped robot** with **animated SSD1306 OLED eyes**, **fac
    - `ServoIK` task on **Core 1** runs Regis Hsu's 50 Hz (`20 ms`) straight-line Cartesian interpolation using a FreeRTOS mutex (no ISR race conditions and no Watchdog `while(1)` resets).
    - `OledTask` on **Core 0** animates blinking/happy/listening/speaking/sleeping eyes at ~18 FPS without adding any servo jitter.
 2. **NaN / Domain Protection:** Guards division-by-zero in `set_site()` and clamps `acosf()` inputs inside `cartesian_to_polar()`.
-3. **Brownout-Safe Staggered Attach:** Attaches servos one by one (`45 ms` apart) instead of spiking 12 motors simultaneously.
+3. **Brownout-Safe Staggered Attach:** Attaches servos one by one (`120 ms` apart) instead of spiking 12 motors simultaneously.
 4. **Three Control Modes (All Built In):**
    - **ESP32 Active Web Controller (`http://192.168.4.1` or router IP):** Phone/laptop browser D-pad with **Hold-to-Walk**, speed slider, tricks (`Wave`, `Shake`, `Dance`), `90° Cal`, and live OLED eye mood buttons! Automatically creates a **`QuadPod-Buddy`** Wi-Fi hotspot (`buddy1234`) if no home Wi-Fi is configured.
    - **AI Companion Mode (PC + ESP32):** PC streams face-recognition greetings, Gemini voice replies, OLED mood faces (`FACE:HAPPY:Hi Owais!`), and 12-DOF angles over USB Serial or Wi-Fi UDP.

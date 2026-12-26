@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import unittest
 
 from src.config import AppConfig, default_joints_for_dof, load_config
@@ -41,6 +42,12 @@ class TestServosAndGait(unittest.TestCase):
 
         frame = format_all_servos_frame({0: 90.0, 2: 73.0, 7: 200.0}, num_channels=8)
         self.assertEqual(frame, "A:90,90,73,90,90,90,90,180\n")
+
+        # Infer both supported robot layouts without forcing callers to pass a count.
+        neutral_8 = format_all_servos_frame({i: 90.0 for i in range(8)})
+        self.assertEqual(neutral_8, "A:90,90,90,90,90,90,90,90\n")
+        neutral_12 = format_all_servos_frame({i: 90.0 for i in range(12)})
+        self.assertEqual(neutral_12, "A:90,90,90,90,90,90,90,90,90,90,90,90\n")
 
     def test_4_beat_crawl_sequence_has_12_keyframes(self) -> None:
         cfg = AppConfig()
@@ -120,6 +127,47 @@ class TestVisionAndCoordinator(unittest.TestCase):
         self.assertEqual(len(speech.spoken), 1)
         self.assertIn("Owais", speech.spoken[0])
         self.assertEqual(bot._action_queue.get_nowait(), "wave")
+
+    def test_face_tracking_skips_during_motion_action(self) -> None:
+        cfg = AppConfig()
+        cfg.robot.hardware_backend = "mock"
+        cfg.vision.enabled = False
+        cfg.vision.track_face_idle = True
+        bot = QuadpodCompanion(
+            cfg,
+            servos=MockServoController(cfg.robot),
+            speech=DummySpeech(),
+            text_mode=True,
+        )
+
+        action_started = threading.Event()
+        finish_action = threading.Event()
+        tracking_calls: list[float] = []
+
+        def blocking_wave() -> None:
+            action_started.set()
+            finish_action.wait(timeout=2.0)
+
+        bot.gait.wave_hello = blocking_wave
+        bot.gait.look_yaw = lambda delta, duration_sec=0.08: tracking_calls.append(delta)
+
+        worker = threading.Thread(target=lambda: bot.execute_action("wave"))
+        worker.start()
+        self.assertTrue(action_started.wait(timeout=1.0))
+
+        unknown_face = FaceObservation(
+            "Unknown", False, 0.7, (450, 100, 570, 220), (510.0, 160.0)
+        )
+        bot.process_faces([unknown_face], frame_width=640, now=51.0)
+
+        self.assertEqual(
+            tracking_calls,
+            [],
+            "Face tracking must not issue servo movement during an active gesture.",
+        )
+        finish_action.set()
+        worker.join(timeout=1.0)
+        self.assertFalse(worker.is_alive())
 
     def test_load_config_yaml(self) -> None:
         cfg = load_config("config.yaml")
