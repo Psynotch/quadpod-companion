@@ -158,6 +158,10 @@ class QuadpodCompanion:
                 action = self._action_queue.get(timeout=0.2)
             except queue.Empty:
                 continue
+            # A queued command should not start after shutdown has begun.
+            if self._stop_event.is_set():
+                self._action_queue.task_done()
+                break
             try:
                 self.execute_action(action)
             except Exception as exc:
