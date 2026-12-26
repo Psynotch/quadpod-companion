@@ -1,4 +1,4 @@
-"""Servo hardware abstraction for 8-DOF QuadPod (ESP32 Serial/UDP, PCA9685, and Mock)."""
+"""Servo hardware abstraction for 8-/12-DOF QuadPod (ESP32 Serial/UDP, PCA9685, and Mock)."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def format_all_servos_frame(channel_angles: Mapping[int, float], num_channels: int = 8) -> str:
-    """Format an 8-servo command line matching the ESP32 firmware `A:...\\n` protocol."""
+def format_all_servos_frame(channel_angles: Mapping[int, float], num_channels: int = 12) -> str:
+    """Format a servo command line (12 channels by default) for ESP32 `A:...\\n` protocol."""
     vals = [f"{int(round(clamp(channel_angles.get(ch, 90.0), 0.0, 180.0)))}" for ch in range(num_channels)]
     return f"A:{','.join(vals)}\n"
 
