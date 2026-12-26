@@ -43,7 +43,9 @@ class TestServosAndGait(unittest.TestCase):
         frame = format_all_servos_frame({0: 90.0, 2: 73.0, 7: 200.0}, num_channels=8)
         self.assertEqual(frame, "A:90,90,73,90,90,90,90,180\n")
 
-        # The current project defaults to the active 12-DOF firmware layout.
+        # Infer both supported robot layouts without forcing callers to pass a count.
+        neutral_8 = format_all_servos_frame({i: 90.0 for i in range(8)})
+        self.assertEqual(neutral_8, "A:90,90,90,90,90,90,90,90\n")
         neutral_12 = format_all_servos_frame({i: 90.0 for i in range(12)})
         self.assertEqual(neutral_12, "A:90,90,90,90,90,90,90,90,90,90,90,90\n")
 
